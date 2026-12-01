@@ -370,6 +370,7 @@ tabla_financials_dolares_ajustados <- qs_read(file = here::here("export", "objet
 tabla_financials_dolares <- qs_read(file = here::here("export", "objetos", "tabla_financials_dolares.qs2"))
 tabla_financials_currency <- qs_read(file = here::here("export", "objetos", "tabla_financials_currency.qs2"))
 
+tabla_empresas <- qs_read(here::here("export","objetos","tabla_empresas.qs2"))
 
 ############FILTRADO DE TABLAS#####################
 
@@ -398,7 +399,7 @@ tabla_accionistas <- tabla_accionistas |>
 
 ```
 
-# 1. Exploración de la muestra
+# 0. Exploración de la muestra
 
 Aquí presentamos los datos que han sido analizados a partir de la base empresarial LSEG.
 
@@ -478,6 +479,329 @@ htmltools::div(
 )
 ```
 
+# 1. Caracterizar la estructura y la concentración del gran capital cotizado.
 
+Aquí sintetizamos la información de las empresas: su distribución por país, actividad y magnitud económica —ingresos, activos, capitalización bursátil y empleo, según disponibilidad.
+
+Comenzaremos mostrando una tabla con la información básica de las empresas, ordenadas por orden alfabético. Podemos usar los filtros y las etiquetas de los sectores para efectuar búsquedas más rápidas.
+
+
+```{r}
+
+tabla_empresas <- tabla_empresas[,columnas_tabla_empresas]
+tabla_empresas$total_revenue[tabla_empresas$total_revenue < 0] <- NA
+
+htmltools::div(
+  class = "card",
+  htmltools::div(class = "card-title", "Empresas — datos generales"),
+reactable(
+  tabla_empresas,
+  elementId = "tabla_empresas_widget",  # <- id clave para el filtro
+  columns = list(
+    name = colDef(
+      name = "Empresa", 
+      minWidth = 150,
+      filterable = TRUE
+    ),
+    country_region = colDef(
+      name = "País / Región",
+      filterable = TRUE
+    ),
+    
+    industry_reclassified_2 = colDef(
+      name = "Sector",
+      filterable = TRUE,  # necesario para que setFilter funcione, aunque ocultemos el input
+      cell = function(value) {
+        color <- colores_industria[[value]]
+        if (is.null(color)) color <- "#999999"  # color por defecto si el sector no está en la lista
+        
+        htmltools::tags$span(
+          style = sprintf(
+            "background-color:%s; color:white; padding:4px 10px; border-radius:12px;
+             font-size:12px; cursor:pointer; display:inline-block;",
+            color
+          ),
+          onclick = sprintf(
+            "Reactable.setFilter('tabla_empresas_widget', 'industry_reclassified_2', '%s')",
+            value
+          ),
+          value
+        )
+      }
+    ),
+    
+    total_revenue = colDef(
+      name = "Ingresos Totales",
+      filterable = TRUE,
+      filterInput = range_filter("tabla_empresas_widget"),
+      filterMethod = filtro_rango_js,
+      align = "left",
+      cell = personalized_bar("total_revenue", tabla_empresas, "#3182bd")
+    ),
+    employees = colDef(
+      name = "Empleados",
+      filterable = TRUE,
+      filterInput = range_filter("tabla_empresas_widget"),
+      filterMethod = filtro_rango_js,
+      align = "left",
+      cell = data_bars(tabla_empresas, fill_color = "#31a354", background = "#f0f0f0",
+                        text_position = "outside-end", number_fmt = scales::label_comma()),
+    ),
+    market_cap = colDef(
+      name = "Cap. de Mercado",
+      filterable = TRUE,
+      filterInput = range_filter("tabla_empresas_widget"),
+      filterMethod = filtro_rango_js,
+      align = "left",
+      cell = personalized_bar("market_cap", tabla_empresas, "#3182bd")
+    )
+  ),
+  defaultPageSize = 15,
+  searchable = TRUE,
+  highlight = TRUE,
+  bordered = TRUE,
+  striped = TRUE,
+  compact = TRUE
+)
+)
+
+```
+
+Los siguientes dos gráficos nos muestran la evolución de las variables financieras "total revenues" y "market capitalization" de las compañías. Las empresas ilustradas en los gráficos correspoden a las empresas que se visualizan en la tabla en este momento, de modo que si realizas búsquedas o filtros estos se actualizarán automáticamente.
+
+```{r grafico-evolucion, echo=FALSE}
+formato_moneda <- function(x) paste0("$", scales::label_number(scale = 1e-6, accuracy = 0.1)(x), "M")
+
+# Datos largo: una fila por empresa/año/variable, ya en dólares ajustados
+datos_lineas <- tabla_financials_dolares_ajustados %>%
+  filter(variable %in% c("total revenue", "market capitalization")) %>%
+  mutate(valor_fmt = formato_moneda(valor))
+
+# Universo de empresas. El color definitivo lo asigna el JS a las empresas
+# visibles en la tabla (paleta_evolucion_empresas); estos colores solo son
+# un respaldo por si el JS no llegara a ejecutarse.
+empresas_orden  <- sort(unique(tabla_empresas$name))
+n_empresas      <- length(empresas_orden)
+colores_empresa <- setNames(scales::hue_pal()(n_empresas), empresas_orden)
+
+# Paleta de 15 colores bien diferenciados (uno por fila visible de la tabla).
+paleta_evolucion_empresas <- c(
+  "#1f77b4", "#d62728", "#2ca02c", "#ff7f0e", "#9467bd",
+  "#8c564b", "#e377c2", "#17becf", "#bcbd22", "#7f7f7f",
+  "#08306b", "#a50f15", "#00441b", "#fdae6b", "#54278f"
+)
+
+# Construye una faceta con una traza por empresa. Si a una empresa le faltan
+# datos, se usa una fila NA (en vez de 0 filas) para que plotly no descarte
+# la traza. De todos modos, el JS ya no depende de la posición de las trazas:
+# las identifica por su nombre.
+construir_facet <- function(var_col, var_label) {
+  df_var <- datos_lineas %>% filter(variable == var_col)
+  p <- plot_ly()
+  for (emp in empresas_orden) {
+    d <- df_var %>% filter(empresa == emp) %>% arrange(anho)
+    if (nrow(d) == 0) {
+      d <- tibble::tibble(anho = NA_real_, valor = NA_real_, valor_fmt = NA_character_)
+    }
+    p <- p %>% add_trace(
+      data = d,
+      x = ~anho, y = ~valor,
+      type = "scatter", mode = "lines+markers",
+      name = emp,
+      showlegend = FALSE,
+      line   = list(color = colores_empresa[[emp]], width = 1.6),
+      marker = list(color = colores_empresa[[emp]], size = 5),
+      customdata = ~valor_fmt,
+      hovertemplate = paste0(
+        "<b>%{fullData.name}</b><br>", var_label, ": %{customdata}<br>Año: %{x}<extra></extra>"
+      )
+    )
+  }
+  p
+}
+
+p_revenue   <- construir_facet("total revenue", "Ingresos totales")
+p_marketcap <- construir_facet("market capitalization", "Cap. de mercado")
+
+# Eje X compartido: años 1990-2024, letra pequeña y angulada para que no se solapen
+eje_x <- list(
+  title = "", tickangle = -45, tickfont = list(size = 9),
+  dtick = 2, range = c(1989.3, 2024.7)
+)
+
+fig <- subplot(p_revenue, p_marketcap, nrows = 1, margin = 0.07) %>%
+  plotly::layout(
+    showlegend = FALSE,
+    hovermode = "closest",
+    margin = list(t = 44, b = 60),
+    annotations = list(
+      list(text = "Ingresos totales", x = 0.16, y = 1.08, xref = "paper", yref = "paper",
+           showarrow = FALSE, font = list(size = 13, color = "#1B365D", family = "Inter, sans-serif")),
+      list(text = "Capitalización de mercado", x = 0.84, y = 1.08, xref = "paper", yref = "paper",
+           showarrow = FALSE, font = list(size = 13, color = "#1B365D", family = "Inter, sans-serif"))
+    ),
+    xaxis  = eje_x,
+    xaxis2 = eje_x,
+    yaxis  = list(title = "", tickformat = "$,.2s"),
+    yaxis2 = list(title = "", tickformat = "$,.2s")
+  ) %>%
+  config(displayModeBar = FALSE, responsive = TRUE)
+
+htmltools::div(
+  id = "grafico_evolucion_container",
+  class = "card",
+  fig
+)
+```
+
+
+```{r paleta-evolucion-empresas, results='asis', echo=FALSE}
+# La paleta se vuelca como JSON; el mapa empresa -> trazas ya no hace falta,
+# el JS lo construye leyendo los nombres de las trazas ya renderizadas.
+cat(paste0('
+<script>
+window.PALETA_EVOLUCION_EMPRESAS = ', jsonlite::toJSON(paleta_evolucion_empresas), ';
+</script>
+'))
+```
+
+```{=html}
+<script>
+document.addEventListener("DOMContentLoaded", function() {
+  var tabla   = document.querySelector("#tabla_empresas_widget");
+  var grafico = document.querySelector("#grafico_evolucion_container");
+  var paleta  = window.PALETA_EVOLUCION_EMPRESAS || ["#1f77b4", "#d62728", "#2ca02c"];
+  var COLOR_OCULTO = "#cccccc";
+  var ANCHO_BASE   = 1.6;
+
+  var grafDiv = null;
+  var listo   = false;
+
+  var mapa     = {};  // empresa -> [índices de sus trazas en ambas facetas]
+  var todosIdx = [];  // todos los índices de traza
+  var colorDe  = {};  // empresa -> índice en la paleta (estable mientras siga visible)
+  var ultimaClave = null;
+
+  // Mapa empresa -> trazas leído de lo que Plotly realmente pintó, por nombre.
+  // Así no importa si plotly reordena o descarta alguna traza.
+  function construirMapa() {
+    mapa = {}; todosIdx = [];
+    grafDiv.data.forEach(function(tr, i) {
+      if (!tr.name) return;
+      (mapa[tr.name] = mapa[tr.name] || []).push(i);
+      todosIdx.push(i);
+    });
+  }
+
+  function empresasVisibles() {
+    var lista = [];
+    tabla.querySelectorAll(".rt-tbody .rt-tr").forEach(function(fila) {
+      var celda = fila.querySelector(".rt-td");
+      if (!celda) return;
+      var nombre = celda.innerText.trim();       // las filas de relleno vienen vacías
+      if (nombre && lista.indexOf(nombre) === -1) lista.push(nombre);
+    });
+    return lista;
+  }
+
+  // Las empresas que siguen visibles conservan su color; las que entran
+  // toman el primer color libre de la paleta.
+  function asignarColores(visibles) {
+    var nuevo = {}, usados = {};
+    visibles.forEach(function(emp) {
+      if (colorDe[emp] !== undefined && !usados[colorDe[emp]]) {
+        nuevo[emp] = colorDe[emp];
+        usados[colorDe[emp]] = true;
+      }
+    });
+    var libre = 0;
+    visibles.forEach(function(emp) {
+      if (nuevo[emp] !== undefined) return;
+      while (usados[libre % paleta.length] && libre < paleta.length) libre++;
+      nuevo[emp] = libre % paleta.length;
+      usados[nuevo[emp]] = true;
+      libre++;
+    });
+    colorDe = nuevo;
+  }
+
+  function actualizarVisibilidad() {
+    if (!grafDiv || !tabla) return;
+    var visibles = empresasVisibles();
+    if (visibles.length === 0) return;  // la tabla todavía no se montó
+
+    var clave = visibles.slice().sort().join("|");
+    if (clave === ultimaClave) return;   // nada cambió (p. ej. solo se reordenó)
+    ultimaClave = clave;
+
+    asignarColores(visibles);
+
+    var vis = [], colores = [], anchos = [], opac = [];
+    todosIdx.forEach(function(idx) {
+      var emp = grafDiv.data[idx].name;
+      var visible = colorDe[emp] !== undefined;
+      vis.push(visible);
+      colores.push(visible ? paleta[colorDe[emp]] : COLOR_OCULTO);
+      anchos.push(ANCHO_BASE);
+      opac.push(1);
+    });
+
+    // Un solo restyle: visibilidad + mismo color de línea y marcador por empresa
+    // en ambas facetas (+ limpia cualquier resaltado de un hover anterior).
+    Plotly.restyle(grafDiv, {
+      visible: vis,
+      "line.color": colores,
+      "marker.color": colores,
+      "line.width": anchos,
+      opacity: opac
+    }, todosIdx);
+
+    Plotly.relayout(grafDiv, {
+      "xaxis.autorange": true, "yaxis.autorange": true, "yaxis2.autorange": true
+    });
+  }
+
+  function resaltar(emp) {
+    var idxHighlight = mapa[emp] || [];
+    var idxResto = todosIdx.filter(function(i) { return idxHighlight.indexOf(i) === -1; });
+    if (idxResto.length)     Plotly.restyle(grafDiv, { opacity: 0.15 }, idxResto);
+    if (idxHighlight.length) Plotly.restyle(grafDiv, { opacity: 1, "line.width": 3 }, idxHighlight);
+  }
+
+  function quitarResalte() {
+    Plotly.restyle(grafDiv, { opacity: 1, "line.width": ANCHO_BASE }, todosIdx);
+  }
+
+  // grafDiv.on() solo existe cuando Plotly termina de montar el widget
+  // (es asíncrono), así que sondeamos hasta que esté disponible.
+  var intentos = 0;
+  var intervalo = setInterval(function() {
+    intentos++;
+    if (!grafDiv) grafDiv = grafico.querySelector(".plotly.html-widget");
+    if (grafDiv && typeof grafDiv.on === "function" && grafDiv.data) {
+      listo = true;
+      construirMapa();
+      actualizarVisibilidad(); // aplica página 1 / filtro inicial de la tabla
+      grafDiv.on("plotly_hover", function(ev) {
+        if (ev.points && ev.points.length) resaltar(ev.points[0].data.name);
+      });
+      grafDiv.on("plotly_unhover", quitarResalte);
+      clearInterval(intervalo);
+    } else if (intentos > 40) {
+      clearInterval(intervalo);
+    }
+  }, 150);
+
+  // La tabla dispara muchas mutaciones por cada cambio: agrupamos en una sola.
+  var pendiente = null;
+  var observer = new MutationObserver(function() {
+    if (!listo) return;
+    clearTimeout(pendiente);
+    pendiente = setTimeout(actualizarVisibilidad, 60);
+  });
+  observer.observe(tabla, { childList: true, subtree: true });
+});
+</script>
+```
 
 

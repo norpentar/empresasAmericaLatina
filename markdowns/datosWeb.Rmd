@@ -497,22 +497,31 @@ datos_lineas <- tabla_financials_dolares_ajustados %>%
   filter(variable %in% c("total revenue", "market capitalization")) %>%
   mutate(valor_fmt = formato_moneda(valor))
 
-# Universo de empresas y un color estable por empresa (mismo color en las dos facetas)
+# Universo de empresas. El color definitivo lo asigna el JS a las empresas
+# visibles en la tabla (paleta_evolucion_empresas); estos colores solo son
+# un respaldo por si el JS no llegara a ejecutarse.
 empresas_orden  <- sort(unique(tabla_empresas$name))
 n_empresas      <- length(empresas_orden)
 colores_empresa <- setNames(scales::hue_pal()(n_empresas), empresas_orden)
 
-# Construye una faceta (un gráfico plot_ly independiente) con una traza por empresa,
-# manteniendo SIEMPRE el mismo número y orden de trazas que "empresas_orden"
-# (incluso si a alguna empresa le faltan datos), para que los índices de traza
-# coincidan entre las dos facetas y el JS pueda enlazarlas por posición.
+# Paleta de 15 colores bien diferenciados (uno por fila visible de la tabla).
+paleta_evolucion_empresas <- c(
+  "#1f77b4", "#d62728", "#2ca02c", "#ff7f0e", "#9467bd",
+  "#8c564b", "#e377c2", "#17becf", "#bcbd22", "#7f7f7f",
+  "#08306b", "#a50f15", "#00441b", "#fdae6b", "#54278f"
+)
+
+# Construye una faceta con una traza por empresa. Si a una empresa le faltan
+# datos, se usa una fila NA (en vez de 0 filas) para que plotly no descarte
+# la traza. De todos modos, el JS ya no depende de la posición de las trazas:
+# las identifica por su nombre.
 construir_facet <- function(var_col, var_label) {
   df_var <- datos_lineas %>% filter(variable == var_col)
   p <- plot_ly()
   for (emp in empresas_orden) {
     d <- df_var %>% filter(empresa == emp) %>% arrange(anho)
     if (nrow(d) == 0) {
-      d <- tibble::tibble(anho = numeric(0), valor = numeric(0), valor_fmt = character(0))
+      d <- tibble::tibble(anho = NA_real_, valor = NA_real_, valor_fmt = NA_character_)
     }
     p <- p %>% add_trace(
       data = d,
@@ -541,7 +550,7 @@ eje_x <- list(
 )
 
 fig <- subplot(p_revenue, p_marketcap, nrows = 1, margin = 0.07) %>%
-  layout(
+  plotly::layout(
     showlegend = FALSE,
     hovermode = "closest",
     margin = list(t = 44, b = 60),
@@ -565,19 +574,13 @@ htmltools::div(
 )
 ```
 
-```{r indices-empresas, results='asis', echo=FALSE}
-# Mapa empresa -> [índice de su traza en faceta 1, índice en faceta 2].
-# Se genera en R (donde conocemos el orden real de las trazas) y se vuelca
-# como JSON para que el JS de sincronización no tenga que adivinarlo.
-mapa_indices <- setNames(
-  lapply(seq_along(empresas_orden), function(i) c(i - 1L, i - 1L + n_empresas)),
-  empresas_orden
-)
-mapa_indices_json <- jsonlite::toJSON(mapa_indices, auto_unbox = TRUE)
 
+```{r paleta-evolucion-empresas, results='asis', echo=FALSE}
+# La paleta se vuelca como JSON; el mapa empresa -> trazas ya no hace falta,
+# el JS lo construye leyendo los nombres de las trazas ya renderizadas.
 cat(paste0('
 <script>
-window.MAPA_INDICES_EMPRESAS = ', mapa_indices_json, ';
+window.PALETA_EVOLUCION_EMPRESAS = ', jsonlite::toJSON(paleta_evolucion_empresas), ';
 </script>
 '))
 ```
@@ -587,39 +590,92 @@ window.MAPA_INDICES_EMPRESAS = ', mapa_indices_json, ';
 document.addEventListener("DOMContentLoaded", function() {
   var tabla   = document.querySelector("#tabla_empresas_widget");
   var grafico = document.querySelector("#grafico_evolucion_container");
-  var mapa    = window.MAPA_INDICES_EMPRESAS || {};
-
-  // Lista plana con todos los índices de traza (de las dos facetas)
-  var todosIdx = [];
-  Object.keys(mapa).forEach(function(emp) {
-    mapa[emp].forEach(function(i) { todosIdx.push(i); });
-  });
+  var paleta  = window.PALETA_EVOLUCION_EMPRESAS || ["#1f77b4", "#d62728", "#2ca02c"];
+  var COLOR_OCULTO = "#cccccc";
+  var ANCHO_BASE   = 1.6;
 
   var grafDiv = null;
   var listo   = false;
 
+  var mapa     = {};  // empresa -> [índices de sus trazas en ambas facetas]
+  var todosIdx = [];  // todos los índices de traza
+  var colorDe  = {};  // empresa -> índice en la paleta (estable mientras siga visible)
+  var ultimaClave = null;
+
+  // Mapa empresa -> trazas leído de lo que Plotly realmente pintó, por nombre.
+  // Así no importa si plotly reordena o descarta alguna traza.
+  function construirMapa() {
+    mapa = {}; todosIdx = [];
+    grafDiv.data.forEach(function(tr, i) {
+      if (!tr.name) return;
+      (mapa[tr.name] = mapa[tr.name] || []).push(i);
+      todosIdx.push(i);
+    });
+  }
+
+  function empresasVisibles() {
+    var lista = [];
+    tabla.querySelectorAll(".rt-tbody .rt-tr").forEach(function(fila) {
+      var celda = fila.querySelector(".rt-td");
+      if (!celda) return;
+      var nombre = celda.innerText.trim();       // las filas de relleno vienen vacías
+      if (nombre && lista.indexOf(nombre) === -1) lista.push(nombre);
+    });
+    return lista;
+  }
+
+  // Las empresas que siguen visibles conservan su color; las que entran
+  // toman el primer color libre de la paleta.
+  function asignarColores(visibles) {
+    var nuevo = {}, usados = {};
+    visibles.forEach(function(emp) {
+      if (colorDe[emp] !== undefined && !usados[colorDe[emp]]) {
+        nuevo[emp] = colorDe[emp];
+        usados[colorDe[emp]] = true;
+      }
+    });
+    var libre = 0;
+    visibles.forEach(function(emp) {
+      if (nuevo[emp] !== undefined) return;
+      while (usados[libre % paleta.length] && libre < paleta.length) libre++;
+      nuevo[emp] = libre % paleta.length;
+      usados[nuevo[emp]] = true;
+      libre++;
+    });
+    colorDe = nuevo;
+  }
+
   function actualizarVisibilidad() {
     if (!grafDiv || !tabla) return;
-    var filas = tabla.querySelectorAll(".rt-tbody .rt-tr");
-    if (filas.length === 0) return; // la tabla todavía no se montó
+    var visibles = empresasVisibles();
+    if (visibles.length === 0) return;  // la tabla todavía no se montó
 
-    var visibles = new Set();
-    filas.forEach(function(fila) {
-      var celda = fila.querySelector(".rt-td");
-      if (celda) visibles.add(celda.innerText.trim());
+    var clave = visibles.slice().sort().join("|");
+    if (clave === ultimaClave) return;   // nada cambió (p. ej. solo se reordenó)
+    ultimaClave = clave;
+
+    asignarColores(visibles);
+
+    var vis = [], colores = [], anchos = [], opac = [];
+    todosIdx.forEach(function(idx) {
+      var emp = grafDiv.data[idx].name;
+      var visible = colorDe[emp] !== undefined;
+      vis.push(visible);
+      colores.push(visible ? paleta[colorDe[emp]] : COLOR_OCULTO);
+      anchos.push(ANCHO_BASE);
+      opac.push(1);
     });
-    if (visibles.size === 0) return;
 
-    // Por si quedó una línea resaltada de un hover anterior
-    Plotly.restyle(grafDiv, { opacity: 1, "line.width": 1.6 }, todosIdx);
+    // Un solo restyle: visibilidad + mismo color de línea y marcador por empresa
+    // en ambas facetas (+ limpia cualquier resaltado de un hover anterior).
+    Plotly.restyle(grafDiv, {
+      visible: vis,
+      "line.color": colores,
+      "marker.color": colores,
+      "line.width": anchos,
+      opacity: opac
+    }, todosIdx);
 
-    var visArray = new Array(todosIdx.length);
-    Object.keys(mapa).forEach(function(emp) {
-      var visible = visibles.has(emp);
-      mapa[emp].forEach(function(idx) { visArray[idx] = visible; });
-    });
-
-    Plotly.restyle(grafDiv, { visible: visArray }, todosIdx);
     Plotly.relayout(grafDiv, {
       "xaxis.autorange": true, "yaxis.autorange": true, "yaxis2.autorange": true
     });
@@ -633,7 +689,7 @@ document.addEventListener("DOMContentLoaded", function() {
   }
 
   function quitarResalte() {
-    Plotly.restyle(grafDiv, { opacity: 1, "line.width": 1.6 }, todosIdx);
+    Plotly.restyle(grafDiv, { opacity: 1, "line.width": ANCHO_BASE }, todosIdx);
   }
 
   // grafDiv.on() solo existe cuando Plotly termina de montar el widget
@@ -642,8 +698,9 @@ document.addEventListener("DOMContentLoaded", function() {
   var intervalo = setInterval(function() {
     intentos++;
     if (!grafDiv) grafDiv = grafico.querySelector(".plotly.html-widget");
-    if (grafDiv && typeof grafDiv.on === "function") {
+    if (grafDiv && typeof grafDiv.on === "function" && grafDiv.data) {
       listo = true;
+      construirMapa();
       actualizarVisibilidad(); // aplica página 1 / filtro inicial de la tabla
       grafDiv.on("plotly_hover", function(ev) {
         if (ev.points && ev.points.length) resaltar(ev.points[0].data.name);
@@ -655,8 +712,12 @@ document.addEventListener("DOMContentLoaded", function() {
     }
   }, 150);
 
+  // La tabla dispara muchas mutaciones por cada cambio: agrupamos en una sola.
+  var pendiente = null;
   var observer = new MutationObserver(function() {
-    if (listo) actualizarVisibilidad();
+    if (!listo) return;
+    clearTimeout(pendiente);
+    pendiente = setTimeout(actualizarVisibilidad, 60);
   });
   observer.observe(tabla, { childList: true, subtree: true });
 });
