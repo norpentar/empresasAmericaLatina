@@ -24,11 +24,9 @@ lista_empresas_principales$cargaCurrenciesPaisesEmpresas()
 lista_empresas_principales <- procesaFinancials(lista_empresas_principales_in = lista_empresas_principales)
 lista_empresas_principales$rectificaFinancialsEmpresas()
 
-
 #ajusto valores a dólares en año base 2023.
 lista_empresas_principales$ajustaShareholdersEmpresas()
 lista_empresas_principales$ajustaTreeStructureEmpresas()
-
 
 lista_empresas_principales <- procesaFamilias(lista_entidades_principales_in=lista_empresas_principales)
 lista_empresas_principales <- procesaReclasificaIndustriaEmpresa2(lista_entidades_principales_in=lista_empresas_principales)
@@ -54,7 +52,10 @@ qs_save(tabla_financials_dolares, file = here::here("export", "objetos", "tabla_
 tabla_financials_dolares_ajustados <- lista_empresas_principales$entidadesFinancialsTabulado("dolares_ajustados")
 qs_save(tabla_financials_dolares_ajustados, file = here::here("export", "objetos", "tabla_financials_dolares_ajustados.qs2"))
 
+#Esto es para actualizar los datos de las tablas cargadas desde neo4j.
+source("./scripts/auxiliares_ampliaNeo4j.R")
 source("./scripts/auxiliares_cargaDatosNeo4j.R")
+
 
 #})
 

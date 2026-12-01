@@ -1,0 +1,3574 @@
+---
+title: "Paper 4. Following Mining and Oil"
+output: html_document
+date: "2026-11-10"
+---
+
+```{r setup, include=FALSE}
+knitr::opts_chunk$set(echo = FALSE, include = TRUE, cache = FALSE, results = 'asis', warning = FALSE)
+
+library(dplyr)
+#library(neo4r)
+library(visNetwork)
+library(bolt4jr)
+library(reticulate)
+library(readxl)
+library(purrr)
+library(grid)
+library(gridExtra)
+library(kableExtra)
+library(patchwork)
+library(ggplot2)
+library(dplyr)
+library(reactable)
+library(stringr)
+library(htmltools)
+library(reactablefmtr)
+library(ggiraph)
+library(purrr)
+library(giscoR)
+library(scales)
+library(qs2)
+library(tidyr)
+library(plotly)
+library(jsonlite)
+library(igraph)
+library(visNetwork)
+library(randomcoloR)
+library(forcats)
+
+
+use_virtualenv("~/.venvs/neo4j_env", required = TRUE)
+user_neo4j <- "neo4j"
+password_neo4j <- "72746489L"
+
+source(here::here("scripts", "auxiliares_datosWeb.R"))
+source(here::here("scripts", "auxiliares.R"))
+```
+
+
+```{css estilo-general, echo=FALSE}
+/* ============================================================
+   ESTILO VISUAL — paleta y tipografía editorial de datos
+   Todo lo que hay que tocar para cambiar el "look" vive aquí.
+   ============================================================ */
+
+@import url('https://fonts.googleapis.com/css2?family=Newsreader:ital,wght@0,400;0,600;1,400&family=Inter:wght@400;500;600&display=swap');
+
+:root {
+  --canvas: #f5f4ed;   /* fondo de página, papel cálido en vez de blanco puro */
+  --white:  #ffffff;   /* fondo de tarjetas */
+  --ink:    #1B365D;   /* texto principal / títulos */
+  --ink2:   #3a5278;   /* texto secundario, párrafos de sección */
+  --muted:  #7a8898;   /* metadatos, leyendas, etiquetas de columnas */
+  --accent: #B85C38;   /* color de acento: kickers, bordes de "insight", detalles */
+  --border: #dddbd2;
+  --shadow: 0 1px 6px rgba(27,54,93,.08);
+  --font-s: 'Newsreader', Georgia, serif;   /* titulares */
+  --font-b: 'Inter', system-ui, sans-serif; /* cuerpo de texto */
+  --max: 1080px;
+}
+
+/* ── Reset básico y fondo general ─────────────────────────── */
+* , *::before, *::after { box-sizing: border-box; }
+html { scroll-behavior: smooth; }
+body {
+  font-family: var(--font-b);
+  background: var(--canvas);
+  color: var(--ink2);
+  font-size: 17.5px;
+  line-height: 1.7;
+  max-width: var(--max);
+  margin: 0 auto;
+  padding: 0 32px 80px;
+}
+
+/* ── Bloque de título que genera rmarkdown (YAML) ─────────── */
+h1.title {
+  font-family: var(--font-s);
+  font-size: clamp(2rem, 4vw, 3rem);
+  font-weight: 600;
+  color: var(--ink);
+  line-height: 1.15;
+  margin: 70px 0 6px;
+}
+h4.author, h4.date {
+  font-family: var(--font-b);
+  font-weight: 500;
+  font-size: 0.85rem;
+  text-transform: uppercase;
+  letter-spacing: .06em;
+  color: var(--muted);
+  margin: 0 0 4px;
+}
+
+/* ── Encabezados de sección (#, ##) ───────────────────────── */
+h1:not(.title) {
+  font-family: var(--font-s);
+  font-size: clamp(1.6rem, 3vw, 2.2rem);
+  font-weight: 600;
+  color: var(--ink);
+  margin: 0 0 12px;
+  line-height: 1.2;
+}
+h2, h3 {
+  font-family: var(--font-s);
+  font-weight: 600;
+  color: var(--ink);
+  margin: 32px 0 10px;
+}
+p { margin: 0 0 16px; }
+
+/* Etiqueta tipo "01 — Los grupos" que va encima de cada título de sección.
+   Se coloca manualmente con un div.section-label antes del encabezado. */
+.section-label {
+  font-family: var(--font-b);
+  font-size: 0.75rem;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: .12em;
+  color: var(--accent);
+  margin: 56px 0 10px;
+}
+
+/* ── Secciones: separador visual entre bloques temáticos ──── */
+.section {
+  border-top: 1px solid var(--border);
+  padding-top: 40px;
+  margin-top: 40px;
+}
+.section:first-of-type { border-top: none; margin-top: 0; }
+
+/* ── Tarjetas: envuelven cada tabla / gráfico interactivo ─── */
+.card {
+  background: var(--white);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  padding: 24px 26px 18px;
+  box-shadow: var(--shadow);
+  margin: 20px 0 28px;
+}
+.card-title {
+  font-size: 0.8rem;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: .08em;
+  color: var(--muted);
+  margin-bottom: 14px;
+}
+.card-note {
+  font-size: 0.82rem;
+  color: var(--muted);
+  margin: -6px 0 16px;
+  line-height: 1.55;
+}
+
+/* ── Caja de "insight" / nota metodológica destacada ──────── */
+.insight {
+  background: #fdf8f2;
+  border-left: 4px solid var(--accent);
+  border-radius: 0 8px 8px 0;
+  padding: 16px 20px;
+  font-size: 0.92rem;
+  line-height: 1.65;
+  color: var(--ink2);
+  margin: 16px 0;
+}
+.insight strong { color: var(--ink); }
+
+/* ── reactable: estilo unificado para TODAS las tablas del documento,
+      incluidas las anidadas dentro de `details` (drill-down) ───── */
+.reactable {
+  font-family: var(--font-b);
+  font-size: 0.88rem;
+}
+.reactable .rt-th {
+  font-family: var(--font-b);
+  font-size: 0.76rem;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: .04em;
+  color: var(--muted);
+  background: var(--canvas);
+  border-color: var(--border) !important;
+}
+.reactable .rt-td { border-color: var(--border) !important; }
+.reactable .rt-tr:hover .rt-td { background: rgba(27,54,93,0.035); }
+
+.reactable table.girafe_svg,
+.reactable .plotly { font-family: var(--font-b) !important; }
+
+/* ── Controles: botones toggle y cajas de selección ───────── */
+.toggle-btn {
+  font-family: var(--font-b);
+  font-size: 0.82rem; font-weight: 500;
+  padding: 6px 14px;
+  border: 1px solid var(--border); border-radius: 20px;
+  background: var(--white); color: var(--ink2); cursor: pointer;
+  transition: all .15s;
+}
+.toggle-btn:hover { border-color: var(--ink2); color: var(--ink); }
+.toggle-btn.active { background: var(--ink); color: var(--white); border-color: var(--ink); }
+
+.select-box {
+  font-family: var(--font-b);
+  font-size: 0.85rem; padding: 7px 12px;
+  border: 1px solid var(--border); border-radius: 6px;
+  background: var(--white); color: var(--ink); cursor: pointer;
+  min-width: 200px;
+}
+/* ── Controles compactos: mapa de terciles en una sola línea ─── */
+#mapa-terciles-controles {
+  flex-wrap: nowrap;
+  gap: 10px;
+  overflow-x: auto;
+}
+#mapa-terciles-controles #mapa-botones-var-terciles {
+  flex-wrap: nowrap;
+  gap: 6px;
+}
+#mapa-terciles-controles .toggle-btn {
+  font-size: 0.72rem;
+  padding: 5px 10px;
+  white-space: nowrap;
+}
+#mapa-terciles-controles .select-box {
+  font-size: 0.75rem;
+  padding: 5px 8px;
+  min-width: 0;
+  width: auto;
+}
+
+@media (max-width: 900px) {
+  #mapa-terciles-controles {
+    flex-wrap: wrap;
+    overflow-x: visible;
+  }
+}
+
+/* Para la tabla de contenidos ----------- */
+
+/* Corrige el tamaño de letra que encoge el tema cosmo (afecta a reactable) */
+html {
+  font-size: 16px !important;
+}
+
+body {
+  max-width: calc(var(--max) + 300px) !important;
+}
+
+div.container-fluid.main-container {
+  max-width: none !important;
+  width: 100% !important;
+  padding: 0 !important;
+}
+.row {
+  margin: 0 !important;
+}
+.row > div.col-xs-12.col-sm-4.col-md-3 {
+  width: 0 !important;
+  padding: 0 !important;
+  margin: 0 !important;
+}
+
+.toc-content.col-xs-12.col-sm-8.col-md-9 {
+  width: 100% !important;
+  max-width: var(--max) !important;
+  margin-left: 300px !important;
+  margin-right: 0 !important;
+  padding-left: 0 !important;
+  padding-right: 0 !important;
+}
+
+/* El TOC ahora sigue al borde izquierdo del body centrado,
+   no al borde de la ventana */
+.tocify {
+  width: 260px !important;
+  left: max(20px, calc((100vw - (var(--max) + 300px)) / 2 + 32px)) !important;
+  margin-left: 0 !important;
+}
+
+@media (max-width: 1400px) {
+  body {
+    max-width: var(--max) !important;
+  }
+  .toc-content.col-xs-12.col-sm-8.col-md-9 {
+    margin-left: 0 !important;
+  }
+  .tocify {
+    position: static !important;
+    width: 100% !important;
+    left: auto !important;
+  }
+}
+
+@media (max-width: 720px) {
+  body { padding: 0 18px 60px; }
+  .card { padding: 18px 16px 14px; }
+}
+
+/* ── Responsive ────────────────────────────────────────────── */
+@media (max-width: 720px) {
+  body { padding: 0 18px 60px; }
+  .card { padding: 18px 16px 14px; }
+}
+```
+
+```{r}
+####CARGO TABLAS GENERALES ALMACENADAS#######
+#estas tablas se generan y guardan en el archivo auxilaires_neo4j.R, ejecutado al final del run.R.
+
+cuadro_empresas_agrupado_paper_4 <- qs_read(here::here("export","tablas","generales","cuadro_empresas_agrupado_paper_4.qs2"))
+cuadro_2_empresas_agrupado_paper_4 <- qs_read(here::here("export","tablas","generales","cuadro_2_empresas_agrupado_paper_4.qs2"))
+
+cuadro_empresas_listado_paper_4 <- qs_read(here::here("export","tablas","generales","cuadro_empresas_listado_paper_4.qs2"))
+
+tabla_accionistas <- qs_read(here::here("export","tablas","generales","tabla_accionistas.qs2"))
+paraisos_fiscales <- cthi_2026 |> filter(rank <= 15) |> pull(country)
+
+tabla_info_accionistas <- read_excel(
+  here::here("tablas_input", "auxiliares", "tabla_info_accionistas.xlsx")
+  ) %>% 
+  select(investor_name, ownership_structure, ownership_specific, ownership_family, ownership_multifamily,
+                                   principal_activity, finance, country, region
+                                   ) %>%
+  mutate(investor_name = parseaNombres(investor_name))
+
+
+####VARIABLES INICIALES#########
+##Variable de agrupación
+#agrupacion <- "condiciones"
+agrupacion <- "empresa_sector"
+
+#defino las condiciones suficientes para ser empresas analizables en el paper
+condiciones_suficientes_empresas <- c("matriz y filiales del sector", "solo matriz del sector", "solo filiales del sector")
+
+sectores_bruto <- c(
+  "Mining", "Traditional Energy (Non-renewable Energy)", "Construction", "Real Estate", "Retail and Commerce", "Transport and Logistics", "Utilities", "Investment Companies", "Banking", "Corporate Financial Service Industry", "Trusts and Funds", "Insurance", "Fishing & Farming", "Forestry", "Food", "Beverages", "Manufacturing", "Biotechnology", "Electronics", "Machinery Manufacturing", "Chemicals", "Business Support", "Media", "Telecommunication", "Leisure", "Healthcare", "Others", "Renewable Energy"
+)
+sectores <- c(
+  "Extractive Industries", "Construction", "Real Estate", "Retail and Commerce", "Transport and Logistics", "Utilities", "Investment Companies", "Banking", "Corporate Financial Service Industry", "Trusts and Funds", "Insurance", "Fishing & Farming", "Forestry", "Food", "Beverages", "Manufacturing", "Biotechnology", "Electronics", "Machinery Manufacturing", "Chemicals", "Business Support", "Media", "Telecommunication", "Leisure", "Healthcare", "Others", "Renewable Energy"
+)
+
+colores_agrupaciones <- if(agrupacion == "condiciones"){
+  colores_condiciones_empresas
+} else{
+  colores_industria_2
+}
+
+# Cambia `tabla_condiciones` por el nombre de tu objeto en R.
+orden_agrupaciones <- if(agrupacion == "condiciones"){
+  c(
+    "solo matriz del sector",
+    "matriz y filiales del sector",
+    "solo filiales del sector",
+    "ni matriz ni filiales del sector"
+  )
+}else{
+  sectores
+}
+
+##DEPURACIÓN DE DATOS POR CRITERIOS###########
+#vamos a filtrar la tabla de accionistas para evitar distorsiones en los datos
+outliers <- c("Telefonica del Peru SA", "Importadora y Exportadora de la Patagonia SA", "MercadoLibre Inc")
+##umbrales
+outstanding_min <- 0
+sectores_min <-0
+
+##criterio sector
+empresas_descartadas_sector <- cuadro_empresas_listado_paper_4 |>
+  group_by(empresa_sector) |>
+  mutate(sum_sector = n()) |>
+  ungroup()|>
+  filter(sum_sector < sectores_min) |>
+  pull(empresa)
+
+tabla_accionistas <- tabla_accionistas |>
+  filter(!(empresa %in% empresas_descartadas_sector))
+
+sectores_descartados <- cuadro_empresas_listado_paper_4 |>
+  group_by(empresa_sector) |>
+  summarise(sum_sector = n(), .groups = "drop") |>
+  filter(sum_sector < sectores_min) |>
+  pull(empresa_sector)
+
+sectores <- setdiff(sectores, sectores_descartados)
+
+##criterio outstanding
+empresas_descartadas_outstanding <- tabla_accionistas |>
+  group_by(empresa, !!sym(agrupacion)) |>
+  summarise(
+    sum_outstanding = sum(as.numeric(outstanding), na.rm = TRUE),
+    .groups = "drop"
+  ) |>
+  filter(sum_outstanding <= outstanding_min) |>
+  pull(empresa)
+
+tabla_accionistas <- tabla_accionistas |>
+  filter(!(empresa %in% empresas_descartadas_outstanding))
+
+empresas_descartadas_total <- c(empresas_descartadas_sector, empresas_descartadas_outstanding)
+
+####FACTORIZO TABLAS#####
+tabla_accionistas <- tabla_accionistas |>
+  mutate(
+    outstanding = as.numeric(outstanding),
+    value = as.numeric(value),
+    value_ajustado = as.numeric(value_ajustado),
+    empresa_sector = empresa_sector |>
+      fct_collapse(
+        "Extractive Industries" = c("Mining", "Traditional Energy (Non-renewable Energy)")
+        ),
+    accionista_sector = accionista_sector |>
+      fct_collapse(
+        "Extractive Industries" = c("Mining", "Traditional Energy (Non-renewable Energy)")
+        )
+    ) |>
+  mutate(
+    empresa_sector = factor(empresa_sector, levels = sort(unique(empresa_sector))),
+    accionista_sector = factor(accionista_sector, levels = sort(unique(accionista_sector)))
+  )
+
+cuadro_seleccionado_empresas <- if(agrupacion == "condiciones"){
+  cuadro_empresas_agrupado_paper_4
+} else{
+  cuadro_2_empresas_agrupado_paper_4
+}
+
+cuadro_seleccionado_empresas <- cuadro_seleccionado_empresas |>
+  mutate(
+    !!agrupacion := {
+        x <- .data[[agrupacion]]
+        if(agrupacion == "empresa_sector"){
+          x <- x |> fct_collapse(
+            "Extractive Industries" = c("Mining", "Traditional Energy (Non-renewable Energy)")
+            )
+        }
+    },
+    total = as.numeric(total),
+    sum_total = sum(as.numeric(total), na.rm = TRUE)
+  ) |> 
+  mutate(
+    !!agrupacion := factor(!!sym(agrupacion), levels = sort(unique(!!sym(agrupacion))))
+  ) |>
+  group_by(!!sym(agrupacion)) |>
+  summarise(
+    total = sum(total, na.rm = TRUE),
+    per_total = round(sum(total, na.rm = TRUE)/(sum(sum_total, na.rm = TRUE)/n()),4),
+    .groups = "drop"
+    )
+
+cuadro_empresas_listado_paper_4 <- cuadro_empresas_listado_paper_4 |>
+  mutate(
+    !!agrupacion := {
+        x <- .data[[agrupacion]]
+        if(agrupacion == "empresa_sector"){
+          x <- x |> fct_collapse(
+            "Extractive Industries" = c("Mining", "Traditional Energy (Non-renewable Energy)")
+            )
+        }
+    }
+  ) |>
+  mutate(
+    !!agrupacion := factor(!!sym(agrupacion), levels = sort(unique(!!sym(agrupacion))))
+  )
+
+#######TABLA ACCIONISTAS EXTRACTIVE INDUSTRIES##########
+tabla_accionistas_extractive <- tabla_accionistas |>
+  filter(empresa_sector == "Extractive Industries") |>
+  mutate(
+    empresa_pais = factor(empresa_pais, levels = sort(unique(empresa_pais))),
+    empresa_sector = factor(empresa_sector, levels = sort(unique(empresa_sector))),
+    accionista_sector = factor(accionista_sector, levels = sort(unique(accionista_sector)))
+    )
+
+#######TABLA ACCIONISTASPRINCIPALES##########
+tabla_accionistas_principales <- tabla_accionistas |>
+  inner_join(tabla_info_accionistas, by = join_by(accionista == investor_name))
+
+#######TABLAS TOPOLÓGICAS###################
+tabla_page_rank_accionistas_total <- qs_read(here::here("export", "tablas", "generales", "tabla_page_rank_accionistas_total.qs2")) |>
+  mutate(page_rank = round(as.numeric(score),2)) |>
+  select(-score)
+tabla_page_rank_accionistas_nivel_1 <- qs_read(here::here("export", "tablas", "generales", "tabla_page_rank_accionistas_nivel_1.qs2")) |>
+  mutate(page_rank = round(as.numeric(score),2)) |>
+  select(-score)
+tabla_page_rank_accionistas_extractive_total <- qs_read(here::here("export", "tablas", "generales", "tabla_page_rank_accionistas_extractive_total.qs2")) |>
+  mutate(page_rank = round(as.numeric(page_rank),2)) 
+tabla_page_rank_accionistas_extractive_nivel_1 <- qs_read(here::here("export", "tablas", "generales", "tabla_page_rank_accionistas_extractive_nivel_1.qs2")) |>
+  mutate(page_rank = round(as.numeric(page_rank),2)) 
+
+tabla_degree_accionistas_extractive_nivel_1 <- qs_read(here::here("export", "tablas", "generales", "tabla_degree_accionistas_extractive_nivel_1.qs2")) |>
+  mutate(
+    degree = as.numeric(degree),
+    sum_value = round(as.numeric(sum_value),2)
+    )
+
+tabla_betweenness_accionistas_extractive_total <- qs_read(here::here("export", "tablas", "generales", "tabla_betweenness_accionistas_extractive_total.qs2")) |>
+  mutate(betweenness = round(as.numeric(betweenness),2))
+
+```
+
+
+# 1. Hipótesis de diferenciación por sectores.
+
+Partimos de que es posible que las empresas extractivas tengan características de estructuración accionarial y de su estructura de filiales diferentes de las compañías de otros sectores. Para ver si tiene sentido armar el artículo a partir de este supuesto es necesario explorar un poco más esta hipótesis.
+
+## 1.1 Determinación de las empresas extractivas que vamos a analizar.
+
+El criterio de agrupación seleccionado es: `r agrupacion`. La siguiente tabla muestra el número total de empresas según este criterio.
+
+```{r}
+
+htmltools::div(
+  class = "card",
+  htmltools::div(class = "card-title", ""),
+  reactable(
+    cuadro_seleccionado_empresas,
+    elementId = "cuadro_clasificacion_empresas_widget",
+    columns = rlang::list2(
+      !!agrupacion := colDef(
+        name = agrupacion,
+        filterable = TRUE,
+        filterInput = function(values, name) {
+          htmltools::tags$select(
+            onchange = sprintf(
+              "Reactable.setFilter('cuadro_clasificacion_empresas_widget', '%s', event.target.value || undefined)",
+              name
+              ),
+            htmltools::tags$option(value = "", "Todas"),
+            lapply(sort(unique(values)), htmltools::tags$option),
+            "aria-label" = paste0("Filtrar por ", agrupacion),
+            style = "width: 100%; height: 28px;"
+          )
+        },
+        cell = function(value) {
+          color <- colores_agrupaciones[[value]]
+          if (is.null(color)) color <- "#999999"  # color por defecto si el sector no está en la lista
+          htmltools::tags$span(
+          style = sprintf(
+            "background-color:%s; color:white; padding:4px 10px; border-radius:12px;
+             font-size:12px; cursor:pointer; display:inline-block;",
+            color
+          ),
+          onclick = sprintf(
+            "Reactable.setFilter('cuadro_clasificacion_empresas_widget', '%s', '%s')",
+            agrupacion, value
+          ),
+          value
+        )
+        }
+      ),
+      total = colDef(
+        name = "total empresas"
+      ),
+      per_total = colDef(
+        name = "% empresas",
+        format = colFormat(percent = TRUE, digits = 1)
+      )
+    )
+  )
+)
+  
+```
+
+Aquí podemos ver todas las empresas de la base clasificadas ségun el criterio de agrupación establecido. Podemos usar los filtros y las etiquetas para encontrar la empresa que queramos dentro de las `r nrow(cuadro_empresas_listado_paper_4)` totales de la siguiente tabla.
+
+```{r}
+htmltools::div(
+  class = "card",
+  htmltools::div(class = "card-title", ""),
+  reactable(
+    cuadro_empresas_listado_paper_4,
+    elementId = "empresas_seleccionadas_widget",
+    columns = rlang::list2(
+      empresa = colDef(
+        name = "empresa", 
+        minWidth = 150,
+        filterable = TRUE
+      ),
+      empresa_sector = colDef(
+        name = "sector empresa",
+        filterable = TRUE,
+        cell = function(value) {
+          color <- colores_industria_2[[value]]
+          if (is.null(color)) color <- "#999999"  # color por defecto si el sector no está en la lista
+          htmltools::tags$span(
+          style = sprintf(
+            "background-color:%s; color:white; padding:4px 10px; border-radius:12px;
+             font-size:12px; cursor:pointer; display:inline-block;",
+            color
+          ),
+          onclick = sprintf(
+            "Reactable.setFilter('empresas_seleccionadas_widget', 'empresa_sector', '%s')",
+            value
+          ),
+          value
+        )
+        }
+      ),
+      !!agrupacion := colDef(
+        name = agrupacion,
+        filterable = TRUE,
+        filterInput = function(values, name) {
+          htmltools::tags$select(
+            onchange = sprintf(
+              "Reactable.setFilter('empresas_seleccionadas_widget', '%s', event.target.value || undefined)",
+              name
+              ),
+            htmltools::tags$option(value = "", "Todas"),
+            lapply(sort(unique(values)), htmltools::tags$option),
+            "aria-label" = "Filtrar agrupación",
+            style = "width: 100%; height: 28px;"
+          )
+        },
+        cell = function(value) {
+          color <- colores_agrupaciones[[value]]
+          if (is.null(color)) color <- "#999999"  # color por defecto si el sector no está en la lista
+          htmltools::tags$span(
+          style = sprintf(
+            "background-color:%s; color:white; padding:4px 10px; border-radius:12px;
+             font-size:12px; cursor:pointer; display:inline-block;",
+            color
+          ),
+          onclick = sprintf(
+            "Reactable.setFilter('empresas_seleccionadas_widget', '%s', '%s')",
+            agrupacion, value
+          ),
+          value
+        )
+        }
+      ),
+      filiales_nombre = colDef(
+        name ="nombre filiales",
+        filterable = TRUE
+      ),
+      filiales_sector = colDef(
+        name = "sector filiales",
+        filterable = TRUE
+      )
+    )  
+  )
+)
+```
+
+## 1.2 Patrones de estructuración de la propiedad de las empresas seleccionadas
+
+En esta sección queremos explorar si las empresas extractivas se distinguen de las demás según el tipo de accionistas. Tendremos en cuenta alguna de las principales variables de los accionistas para detectar estas diferencias.
+
+### 1.2.1 Estructuración según país de origen de los accionistas.
+
+Aquí queremos explorar los orígenes de los inversores de las compañías. La siguiente tabla sintetiza según la agrupación escogida -`r agrupacion`- algunos indicadores relativos a la procedencia de los accionistas de las corporaciones.
+
+```{=html}
+<div class="insight">
+```
+Es importante mencionar que la información de accionistas dista de ser completa para varias de las empresas. Hemos aplicado los siguientes criterios para descartar algunas de las empresas:
+
+1. Aquellas cuya suma del outstanding de todos sus accionistas sea menor al `r 100*outstanding_min`%.
+
+2. Aquellas pertenecientes a sectores en los que haya poca representatividad (las que formen parte de un sector que no tenga `r sectores_min` o más compañías).
+
+Las empresas descartadas son: `r empresas_descartadas_total`.
+```{=html}
+</div>
+```
+
+```{r}
+tabla_accionistas_country <- tabla_accionistas |>
+  group_by(empresa, !!sym(agrupacion), empresa_pais) |>
+  summarise(
+    total_nacional = sum(empresa_pais == accionista_pais, na.rm = TRUE),
+    total_extranjero = sum(empresa_pais != accionista_pais, na.rm = TRUE),
+    total = n(),
+    accionistas_cthi = sum(accionista_pais %in% paraisos_fiscales, na.rm = TRUE),
+    outstanding_nacional = sum(as.numeric(outstanding[empresa_pais == accionista_pais]), na.rm = TRUE),
+    outstanding_extranjero = sum(as.numeric(outstanding[empresa_pais != accionista_pais]), na.rm = TRUE),
+    value_nacional = sum(as.numeric(value[empresa_pais == accionista_pais]), na.rm = TRUE),
+    value_extranjero = sum(as.numeric(value[empresa_pais != accionista_pais]), na.rm = TRUE),
+    value_total = sum(as.numeric(value), na.rm = TRUE),
+    value_ajustado_nacional = sum(as.numeric(value_ajustado[empresa_pais == accionista_pais]), na.rm = TRUE),
+    value_ajustado_extranjero = sum(as.numeric(value_ajustado[empresa_pais != accionista_pais]), na.rm = TRUE),
+    value_ajustado_total = sum(as.numeric(value_ajustado), na.rm = TRUE),
+    .groups = "drop"
+    )
+
+tabla_accionistas_country_resumen <- tabla_accionistas_country |>
+  group_by(!!sym(agrupacion)) |>
+  summarise(
+    empresas_cthi = sum(empresa_pais %in% paraisos_fiscales, na.rm = TRUE),
+    accionistas_cthi = sum(accionistas_cthi, na.rm = TRUE),
+    total_nacional = sum(total_nacional, na.rm = TRUE),
+    total_extranjero = sum(total_extranjero, na.rm = TRUE),
+    per_nacional = round(sum(total_nacional, na.rm = TRUE)/sum(total, na.rm = TRUE),4),
+    per_extranjero = round(sum(total_extranjero, na.rm = TRUE)/sum(total, na.rm = TRUE),4),
+    promedio_outstanding_nacional = round(sum(outstanding_nacional*value_nacional, na.rm = TRUE)/sum(value_nacional, na.rm = TRUE),4),
+    promedio_outstanding_extranjero = round(sum(outstanding_extranjero*value_nacional, na.rm = TRUE)/sum(value_nacional, na.rm = TRUE),4),
+    sum_value_nacional = round(sum(value_nacional, na.rm = TRUE),4),
+    sum_value_extranjero = round(sum(value_extranjero, na.rm = TRUE),4),
+    per_value_nacional = round(100*sum(value_nacional, na.rm = TRUE)/sum(value_total, na.rm = TRUE),4),
+    per_value_extranjero = round(100*sum(value_extranjero, na.rm = TRUE)/sum(value_total, na.rm = TRUE),4),
+    .groups = "drop"
+    )
+
+
+```
+
+
+```{r}
+htmltools::div(
+  class = "card",
+  htmltools::div(class = "card-title", ""),
+  reactable(
+    tabla_accionistas_country_resumen,
+    elementId = "tabla_accionistas_country_resumen_widget",
+    columns = rlang::list2(
+      !!agrupacion := colDef(
+        name = agrupacion,
+        filterable = TRUE,
+        filterInput = function(values, name) {
+          htmltools::tags$select(
+            onchange = sprintf(
+              "Reactable.setFilter('tabla_accionistas_country_resumen_widget', '%s', event.target.value || undefined)",
+              name
+              ),
+            htmltools::tags$option(value = "", "Todas"),
+            lapply(sort(unique(values)), htmltools::tags$option),
+            "aria-label" = paste0("Filtrar por ", agrupacion),
+            style = "width: 100%; height: 28px;"
+          )
+        },
+        cell = function(value) {
+          color <- colores_agrupaciones[[value]]
+          if (is.null(color)) color <- "#999999"  # color por defecto si el sector no está en la lista
+          htmltools::tags$span(
+          style = sprintf(
+            "background-color:%s; color:white; padding:4px 10px; border-radius:12px;
+             font-size:12px; cursor:pointer; display:inline-block;",
+            color
+          ),
+          onclick = sprintf(
+            "Reactable.setFilter('tabla_accionistas_country_resumen_widget', '%s', '%s')",
+            agrupacion, value
+          ),
+          value
+        )
+        }
+      ),
+      empresas_cthi = colDef(
+        name = "empresas en ranking cthi",
+        filterable = TRUE
+      ),
+      accionistas_cthi = colDef(
+        name = "accionistas en ranking cthi",
+        filterable = TRUE
+      ),
+      total_nacional = colDef(
+        name ="total accionistas nacionales",
+        filterable = TRUE
+      ),
+      total_extranjero = colDef(
+        name = "total accionistas extranjeros",
+        filterable = TRUE
+      ),
+      per_nacional = colDef(
+        name = "% accionistas nacionales",
+        filterable = TRUE
+      ),
+      per_extranjero = colDef(
+        name = "accionistas extranjeros",
+        filterable = TRUE
+      ),
+      promedio_outstanding_nacional = colDef(
+        name = "outstanding nacional",
+        filterable = TRUE
+      ),
+      promedio_outstanding_extranjero = colDef(
+        name = "% outstanding extranjero",
+        filterable = TRUE
+      ),
+      sum_value_nacional = colDef(
+        name = "sum value nacional ($ M)",
+        filterable = TRUE
+      ),
+      sum_value_extranjero = colDef(
+        name = "sum value extranjero ($ M)",
+        filterable = TRUE
+      ),
+      per_value_nacional = colDef(
+        name = "% value nacional",
+        filterable = TRUE
+      ),
+      per_value_extranjero = colDef(
+        name = "% value extranjero",
+        filterable = TRUE
+      )
+    )
+  )  
+)
+
+```
+
+```{=html}
+<div class="insight">
+El ranking CTHI es la clasificación de la Red Internacional para la justicia fiscal, que ordena a los diferentes países en función de su contribución a la evasión global de impuestos.  Hemos elegido considerar como paraísos fiscales a los 15 primeros países establecidos en ese ranking (British Virgin Islands, Cayman Islands, Bermuda, Switzerland, Singapore, Hong Kong, Netherlands, Jersey, Ireland, Luxembourg, Bahamas, Guernsey, Isle of Man, United Arab Emirates, Cyprus). Más información en: https://cthi.taxjustice.net/full-list .
+
+En lo que sigue, simplificaremos la notación, sustituyendo ranking CTHI por Paraísos Fiscales.
+</div>
+```
+
+Podemos visualizar esta información de las empresas en el siguiente diagrama de dispersión.
+
+```{r}
+
+tabla_accionistas_valor_outstanding <- tabla_accionistas |>
+  mutate(tipo = if_else(empresa_pais == accionista_pais, "nacional", "extranjero")) |>
+  group_by(!!sym(agrupacion), empresa) |>
+  mutate(
+    per_accionistas_cthi = round(sum(accionista_pais %in% paraisos_fiscales, na.rm = TRUE)/n(), 4),
+    per_valor_accionistas_cthi = round(sum(as.numeric(value[accionista_pais %in% paraisos_fiscales]), na.rm = TRUE)/sum(as.numeric(value), na.rm = TRUE),4),
+    accionistas_outstanding_cthi = sum(as.numeric(outstanding[accionista_pais %in% paraisos_fiscales]), na.rm = TRUE),
+    total_value = sum(as.numeric(value), na.rm = TRUE),
+    total_count = n()
+    ) |>
+  ungroup() |>
+  complete(
+    nesting(!!sym(agrupacion), empresa), tipo,
+    fill = list(
+      total           = 0,
+      per_total       = 0,
+      sum_value       = 0,
+      sum_outstanding = 0
+    )
+  ) |>
+  group_by(!!sym(agrupacion), empresa) %>%
+  fill(per_accionistas_cthi, accionistas_outstanding_cthi, per_valor_accionistas_cthi,
+       .direction = "downup") %>%
+  ungroup() |>
+  group_by(!!sym(agrupacion), empresa, tipo)|>
+  summarise(
+    total = n(),
+    per_accionistas_cthi = round(sum(per_accionistas_cthi, na.rm = TRUE)/n(),4),
+    accionistas_outstanding_cthi = round(sum(accionistas_outstanding_cthi, na.rm = TRUE)/n(),4),
+    per_valor_accionistas_cthi = round(sum(per_valor_accionistas_cthi, na.rm = TRUE)/n(),4),
+    per_total = round(n()/(sum(total_count, na.rm = TRUE)/n()), 4),
+    sum_value = sum(as.numeric(value), na.rm = TRUE),
+    sum_outstanding = sum(as.numeric(outstanding), na.rm = TRUE),
+    per_value = round(sum(as.numeric(value), na.rm = TRUE)/(sum(total_value, na.rm = TRUE)/n()), 4),
+    .groups = "drop"
+    )
+
+# --- 1. Datos ------------------------------------------------------
+# Cambia `tabla_condiciones` por el nombre de tu objeto en R.
+orden_agrupaciones <- if(agrupacion == "condiciones"){
+  c(
+    "solo matriz del sector",
+    "matriz y filiales del sector",
+    "solo filiales del sector",
+    "ni matriz ni filiales del sector"
+  )
+}else{
+  sectores
+}  
+
+tabla_grafico_condiciones_boxplot <- tabla_accionistas_valor_outstanding %>%
+  filter(!is.na(!!sym(agrupacion)), !is.na(tipo)) %>%
+  arrange(!!sym(agrupacion))
+
+# Títulos del eje Y y etiquetas de los botones
+variables_condiciones <- c(
+  total           = "Total de accionistas",
+  per_total       = "% Accionistas",
+  per_accionistas_cthi = "% Accionistas en paraísos fiscales",
+  accionistas_outstanding_cthi = "Outstanding en paraísos fiscales",
+  per_valor_accionistas_cthi = "% Valor accionistas en paraísos fiscales",
+  sum_value       = "Valor participaciones (USD M)",
+  per_value       = "% valor de las participaciones",
+  sum_outstanding = "% acciones en circulación"
+)
+labels_botones_condiciones <- c(
+  total           = "# Accionistas",
+  per_total       = "% Accionistas",
+  per_accionistas_cthi = "% Paraísos fiscales",
+  accionistas_outstanding_cthi = "Outstanding paraísos fiscales",
+  per_valor_accionistas_cthi = "% Valor paraísos fiscales",
+  sum_value       = "Valor (USD M)",
+  per_value       = "% Valor",
+  sum_outstanding = "% Acciones"
+)
+
+formato_eje_condiciones_boxplot <- list(
+  total = list(
+    tickformat = ",.f", tickprefix = "", ticksuffix = "",
+    fmt = scales::label_comma(accuracy = 1)
+  ),
+  per_total = list(
+    tickformat = ".0%", tickprefix = "", ticksuffix = "",
+    fmt = scales::label_percent(accuracy = 0.1)
+  ),
+  per_accionistas_cthi = list(
+    tickformat = ".0%", tickprefix = "", ticksuffix = "",
+    fmt = scales::label_percent(accuracy = 0.1)
+  ),
+  accionistas_outstanding_cthi = list(
+    tickformat = ".0%", tickprefix = "", ticksuffix = "",
+    fmt = scales::label_percent(accuracy = 0.1)
+  ),
+  per_valor_accionistas_cthi = list(
+    tickformat = ".0%", tickprefix = "", ticksuffix = "",
+    fmt = scales::label_percent(accuracy = 0.1)
+  ),
+  sum_value = list(
+    tickformat = ",.0f", tickprefix = "$", ticksuffix = "M",
+    fmt = function(x) paste0("$", scales::label_comma(accuracy = 0.1)(x), "M")
+  ),
+  per_value = list(
+    tickformat = ".0%", tickprefix = "", ticksuffix = "",
+    fmt = scales::label_percent(accuracy = 0.1)
+  ),
+  sum_outstanding = list(
+    tickformat = ".0%", tickprefix = "", ticksuffix = "",
+    fmt = scales::label_percent(accuracy = 0.1)
+  )
+)
+
+tipos_accionista <- c("nacional", "extranjero")
+colores_tipo <- c(nacional = "#1F77B4", extranjero = "#E4572E")
+
+# --- 2. Datos por variable y por tipo (una traza por tipo) ---------
+construir_datos_condiciones_boxplot <- function(var_col) {
+  var_label <- variables_condiciones[[var_col]]
+  fmt <- formato_eje_condiciones_boxplot[[var_col]]$fmt
+
+  datos <- lapply(tipos_accionista, function(t) {
+    d <- tabla_grafico_condiciones_boxplot %>% filter(tipo == t)
+    list(
+      x = as.character(d[[agrupacion]]),
+      y = d[[var_col]],
+      hovertext = paste0(
+        "<b>", d$empresa, "</b><br>",
+        "Accionistas: ", t, "<br>",
+        var_label, ": ", fmt(d[[var_col]])
+      )
+    )
+  })
+  names(datos) <- tipos_accionista
+  datos
+}
+
+datos_por_var_condiciones_boxplot <- lapply(names(variables_condiciones),
+                                            construir_datos_condiciones_boxplot)
+names(datos_por_var_condiciones_boxplot) <- names(variables_condiciones)
+
+variable_inicial_condiciones_boxplot <- "sum_value"
+
+# --- 3. Botones ----------------------------------------------------
+# Actualizan a la vez las dos trazas (0 = nacional, 1 = extranjero)
+botones_condiciones_boxplot <- lapply(names(variables_condiciones), function(v) {
+  list(
+    method = "update",
+    args = list(
+      list(
+        y = lapply(tipos_accionista, function(t)
+          unname(datos_por_var_condiciones_boxplot[[v]][[t]]$y)),
+        hovertext = lapply(tipos_accionista, function(t)
+          unname(datos_por_var_condiciones_boxplot[[v]][[t]]$hovertext))
+      ),
+      list(
+        `yaxis.title.text` = unname(variables_condiciones[[v]]),
+        `yaxis.tickformat` = formato_eje_condiciones_boxplot[[v]]$tickformat,
+        `yaxis.tickprefix` = formato_eje_condiciones_boxplot[[v]]$tickprefix,
+        `yaxis.ticksuffix` = formato_eje_condiciones_boxplot[[v]]$ticksuffix,
+        `yaxis.autorange`  = TRUE
+      ),
+      list(0, 1)
+    ),
+    label = unname(labels_botones_condiciones[[v]])
+  )
+})
+
+# --- 4. Gráfico ----------------------------------------------------
+p_grafico_condiciones_boxplot <- plot_ly()
+
+for (t in tipos_accionista) {
+  d <- datos_por_var_condiciones_boxplot[[variable_inicial_condiciones_boxplot]][[t]]
+  p_grafico_condiciones_boxplot <- p_grafico_condiciones_boxplot %>%
+    add_trace(
+      x = d$x,
+      y = d$y,
+      type = "box",
+      name = tools::toTitleCase(t),
+      boxpoints = "all",
+      jitter = 0.5,
+      pointpos = 0,
+      fillcolor = toRGB(colores_tipo[[t]], 0.25),
+      line = list(width = 2, color = colores_tipo[[t]]),
+      marker = list(size = 6, opacity = 0.6, color = colores_tipo[[t]]),
+      hoveron = "points",
+      hoverinfo = "text",
+      hovertext = d$hovertext
+    )
+}
+
+var_ini <- variable_inicial_condiciones_boxplot
+
+p_grafico_condiciones_boxplot <- p_grafico_condiciones_boxplot %>%
+  layout(
+    title = NULL,
+    height = 700,
+    margin = list(t = 90, r = 40),
+    boxmode = "group",
+    hovermode = "closest",
+    legend = list(orientation = "h", x = 1, xanchor = "right", y = 1.15),
+    xaxis = list(
+      title = NULL,
+      categoryorder = "array",
+      categoryarray = orden_agrupaciones
+    ),
+    yaxis = list(
+      title = variables_condiciones[[var_ini]],
+      tickformat = formato_eje_condiciones_boxplot[[var_ini]]$tickformat,
+      tickprefix = formato_eje_condiciones_boxplot[[var_ini]]$tickprefix,
+      ticksuffix = formato_eje_condiciones_boxplot[[var_ini]]$ticksuffix,
+      autorange = TRUE
+    ),
+    updatemenus = list(
+      list(
+        type = "buttons", direction = "right",
+        x = 0, y = 1.15, xanchor = "left",
+        buttons = botones_condiciones_boxplot
+      )
+    )
+  ) %>%
+  config(responsive = TRUE)
+
+p_grafico_condiciones_boxplot <- p_grafico_condiciones_boxplot %>%
+  htmlwidgets::onRender(
+    "function(el) {
+      el.style.height = '700px';
+      if (el.parentElement) { el.parentElement.style.height = '700px'; }
+    }"
+  )
+
+htmltools::div(
+  class = "card",
+  htmltools::div(class = "card-title",
+                 "Participación de accionistas nacionales y extranjeros por condición"),
+  htmltools::div(
+    id = "contenedor_grafico_condiciones_boxplot",
+    style = "position:relative;",
+    p_grafico_condiciones_boxplot
+  )
+)
+
+
+
+```
+
+```{=html}
+<div class="insight">
+Nótese que los valores de las empresas aparecen duplicados para variables que no se separan en función del su procedencia nacional/extranjera (%Paraísos fiscales etc)
+</div>
+```
+
+
+### 1.2.2 Concentración de la propiedad
+
+Aquí queremos explorar cómo se distribuyen las empresas en función del grado de concentración de la propiedad, sin importar su procedencia. Usaremos los indicadores más empleados para entender el grado de concentración empresarial, resumidos a continuación:
+
+1. Ratios de concentración (C1, C3, C5): el porcentaje que suman los primeros 1, 3 y 5 accionistas.
+2. Índice de Herfindahl-Hirschmann (HHI): es la suma de los cuadrados de las participaciones de todos los accionistas. Va de casi 0 -propiedad muy dispersa- a 1 -propiedad totalmente concentrada. Su inversa, 1/HHI se interpreta como el "número efectivo de accionistas".
+3. Diferencia entre C1 y C2 (C1-C2), o cociente entre C1 y C2 (C1/C2). Miran si hay contrapeso al mayoritario.
+
+```{r}
+#Acá calcularemos la de concentración, primero para cada compañía
+
+concentracion_empresas <- tabla_accionistas |>
+  mutate(outstanding = as.numeric(outstanding)) |>
+  filter(!is.na(outstanding), outstanding > 0) |>
+  group_by(!!sym(agrupacion), empresa, empresa_pais) |>
+  arrange(desc(outstanding), .by_group = TRUE) |>
+  summarise(
+    n_accionistas = n(),
+    c1  = first(outstanding),
+    c3  = sum(head(outstanding, 3)),
+    c5  = sum(head(outstanding, 5)),
+    hhi = sum(outstanding^2),
+    n_efectivo = 1 / hhi,
+    dif_c1_c2 = c1 - coalesce(nth(outstanding, 2), 0),
+    control = case_when(
+      c1 >= 0.5 ~ "Mayoritario (≥50%)",
+      c1 >= 0.2 ~ "Control efectivo (20–50%)",
+      .default  = "Disperso (<20%)"
+    ),
+    sum_outstanding = sum(outstanding),
+    .groups = "drop"
+  )
+
+concentracion_empresas_resumen <- concentracion_empresas |>
+  group_by(!!sym(agrupacion)) |>
+  summarise(
+    c1 = round(mean(c1), 4),
+    c3 = round(mean(c3), 4),
+    c5 = round(mean(c5), 4),
+    hhi = round(mean(hhi), 4),
+    n_efectivo = round(mean(n_efectivo), 0),
+    dif_c1_c2 = round(mean(dif_c1_c2), 4),
+    .groups = "drop"
+  )
+
+```
+
+La siguiente tabla muestra un resumen, por `r agrupacion`, de los indicadores de concentración de la propiedad empresarial mencionados antes.
+
+```{r}
+htmltools::div(
+  class = "card",
+  htmltools::div(class = "card-title", ""),
+  reactable(
+    concentracion_empresas_resumen,
+    elementId = "tabla_accionistas_concentracion_resumen_widget",
+    columns = rlang::list2(
+      !!agrupacion := colDef(
+        name = agrupacion,
+        filterable = TRUE,
+        filterInput = function(values, name) {
+          htmltools::tags$select(
+            onchange = sprintf(
+              "Reactable.setFilter('tabla_accionistas_concentracion_resumen_widget', '%s', event.target.value || undefined)",
+              name
+              ),
+            htmltools::tags$option(value = "", "Todas"),
+            lapply(sort(unique(values)), htmltools::tags$option),
+            "aria-label" = paste0("Filtrar por ", agrupacion),
+            style = "width: 100%; height: 28px;"
+          )
+        },
+        cell = function(value) {
+          color <- colores_agrupaciones[[value]]
+          if (is.null(color)) color <- "#999999"  # color por defecto si el sector no está en la lista
+          htmltools::tags$span(
+          style = sprintf(
+            "background-color:%s; color:white; padding:4px 10px; border-radius:12px;
+             font-size:12px; cursor:pointer; display:inline-block;",
+            color
+          ),
+          onclick = sprintf(
+            "Reactable.setFilter('tabla_accionistas_concentracion_resumen_widget', '%s', '%s')",
+            agrupacion, value
+          ),
+          value
+        )
+        }
+      ),
+      c1 = colDef(
+        name = "C1",
+        filterable = TRUE
+      ),
+      c3 = colDef(
+        name = "C3",
+        filterable = TRUE
+      ),
+      c5 = colDef(
+        name = "C5",
+        filterable = TRUE
+      ),
+      hhi = colDef(
+        name = "HHI",
+        filterable = TRUE
+      ),
+      n_efectivo = colDef(
+        name = "# Accionistas efectivos",
+        filterable = TRUE
+      ),
+      dif_c1_c2 = colDef(
+        name = "Dif C1 C2",
+        filterable = TRUE
+      )
+    )
+  )  
+)
+
+```
+
+A continuación mostramos la distribución de estos indicadores de concentración de las empresas, agrupadas por `r agrupacion`.
+
+```{r}
+# --- 1. Datos ------------------------------------------------------
+tabla_grafico_concentracion_boxplot <- concentracion_empresas %>%
+  filter(!is.na(!!sym(agrupacion))) %>%
+  arrange(!!sym(agrupacion))
+
+# Títulos del eje Y y etiquetas de los botones
+variables_condiciones <- c(
+  n_accionistas           = "Total de accionistas",
+  c1       = "C1",
+  c3 = "C3",
+  c5 = "C5",
+  hhi = "HHI",
+  n_efectivo       = "Accionistas efectivos",
+  dif_c1_c2       = "Dif C1 C2"
+  
+)
+labels_botones_condiciones <- c(
+  n_accionistas           = "# Accionistas",
+  c1       = "C1",
+  c3 = "C3",
+  c5 = "C5",
+  hhi = "HHI",
+  n_efectivo       = "Accionistas efectivos",
+  dif_c1_c2       = "Dif C1 C2"
+)
+
+formato_eje_condiciones_boxplot <- list(
+  n_accionistas = list(
+    tickformat = ",.f", tickprefix = "", ticksuffix = "",
+    fmt = scales::label_comma(accuracy = 1)
+  ),
+  c1 = list(
+    tickformat = ".0%", tickprefix = "", ticksuffix = "",
+    fmt = scales::label_percent(accuracy = 0.1)
+  ),
+  c3 = list(
+    tickformat = ".0%", tickprefix = "", ticksuffix = "",
+    fmt = scales::label_percent(accuracy = 0.1)
+  ),
+  c5 = list(
+    tickformat = ".0%", tickprefix = "", ticksuffix = "",
+    fmt = scales::label_percent(accuracy = 0.1)
+  ),
+  hhi = list(
+    tickformat = ".0%", tickprefix = "", ticksuffix = "",
+    fmt = scales::label_percent(accuracy = 0.1)
+  ),
+  n_efectivo = list(
+    tickformat = ",.f", tickprefix = "", ticksuffix = "",
+    fmt = scales::label_comma(accuracy = 1)
+  ),
+  dif_c1_c2 = list(
+    tickformat = ".0%", tickprefix = "", ticksuffix = "",
+    fmt = scales::label_percent(accuracy = 0.1)
+  )
+)
+
+
+colores_tipo <- c(nacional = "#1F77B4", extranjero = "#E4572E")
+
+# --- 2. Datos por variable: caja general + un bloque por país -------
+paises <- sort(unique(tabla_grafico_concentracion_boxplot$empresa_pais))
+colores_paises <- setNames(scales::hue_pal()(length(paises)), paises)
+
+construir_datos_condiciones_boxplot <- function(var_col) {
+  tabla     <- tabla_grafico_concentracion_boxplot
+  var_label <- variables_condiciones[[var_col]]
+  fmt       <- formato_eje_condiciones_boxplot[[var_col]]$fmt
+
+  bloque <- function(d) list(
+    x = as.character(d[[agrupacion]]),
+    y = d[[var_col]],
+    hovertext = paste0(
+      "<b>", d$empresa, "</b><br>",
+      d$empresa_pais, "<br>",
+      var_label, ": ", fmt(d[[var_col]])
+    )
+  )
+
+  list(
+    caja   = bloque(tabla),
+    paises = lapply(paises, function(p) bloque(tabla[which(tabla$empresa_pais == p), ]))
+  )
+}
+
+datos_por_var_condiciones_boxplot <- lapply(names(variables_condiciones),
+                                            construir_datos_condiciones_boxplot)
+names(datos_por_var_condiciones_boxplot) <- names(variables_condiciones)
+
+variable_inicial_condiciones_boxplot <- "c1"
+
+# --- 3. Botones ----------------------------------------------------
+# Actualizan la traza 0 (caja) y las trazas 1..n (puntos de cada país)
+botones_condiciones_boxplot <- lapply(names(variables_condiciones), function(v) {
+  d <- datos_por_var_condiciones_boxplot[[v]]
+  list(
+    method = "update",
+    args = list(
+      list(
+        y         = c(list(I(d$caja$y)),         lapply(d$paises, \(b) I(b$y))),
+        hovertext = c(list(I(d$caja$hovertext)), lapply(d$paises, \(b) I(b$hovertext)))
+      ),
+      list(
+        `yaxis.title.text` = variables_condiciones[[v]],
+        `yaxis.tickformat` = formato_eje_condiciones_boxplot[[v]]$tickformat,
+        `yaxis.tickprefix` = formato_eje_condiciones_boxplot[[v]]$tickprefix,
+        `yaxis.ticksuffix` = formato_eje_condiciones_boxplot[[v]]$ticksuffix,
+        `yaxis.autorange`  = TRUE
+      ),
+      as.list(0:length(paises))
+    ),
+    label = labels_botones_condiciones[[v]]
+  )
+})
+
+# --- 4. Gráfico ----------------------------------------------------
+d_ini <- datos_por_var_condiciones_boxplot[[variable_inicial_condiciones_boxplot]]
+transparente <- "rgba(0,0,0,0)"
+
+# Traza 0: la caja, sin puntos
+p_grafico_condiciones_boxplot <- plot_ly() %>%
+  add_trace(
+    type = "box",
+    x = d_ini$caja$x,
+    y = d_ini$caja$y,
+    name = "Empresas",
+    showlegend = FALSE,
+    boxpoints = FALSE,
+    fillcolor = toRGB(colores_tipo[["nacional"]], 0.25),
+    line = list(color = colores_tipo[["nacional"]]),
+    hoverinfo = "skip"
+  )
+
+# Trazas 1..n: solo los puntos de cada país (caja invisible)
+for (i in seq_along(paises)) {
+  p_grafico_condiciones_boxplot <- p_grafico_condiciones_boxplot %>%
+    add_trace(
+      type = "box",
+      x = d_ini$paises[[i]]$x,
+      y = d_ini$paises[[i]]$y,
+      name = paises[i],
+      boxpoints = "all",
+      jitter = 0.5,
+      pointpos = 0,
+      fillcolor = transparente,
+      line = list(color = transparente),
+      marker = list(size = 6, opacity = 0.7, color = colores_paises[[paises[i]]]),
+      hoveron = "points",
+      hoverinfo = "text",
+      hovertext = d_ini$paises[[i]]$hovertext
+    )
+}
+
+p_grafico_condiciones_boxplot <- p_grafico_condiciones_boxplot %>%
+  layout(
+    title = NULL,
+    height = 700,
+    margin = list(t = 90, r = 40),
+    boxmode = "overlay",
+    hovermode = "closest",
+    legend = list(
+      orientation = "v",
+      x = 1.02, xanchor = "left",
+      y = 1,    yanchor = "top",
+      title = list(text = "<b>País</b>")
+    ),
+    xaxis = list(
+      title = NULL,
+      categoryorder = "array",
+      categoryarray = orden_agrupaciones
+    ),
+    yaxis = list(
+      title = variables_condiciones[[variable_inicial_condiciones_boxplot]],
+      tickformat = formato_eje_condiciones_boxplot[[variable_inicial_condiciones_boxplot]]$tickformat,
+      tickprefix = formato_eje_condiciones_boxplot[[variable_inicial_condiciones_boxplot]]$tickprefix,
+      ticksuffix = formato_eje_condiciones_boxplot[[variable_inicial_condiciones_boxplot]]$ticksuffix,
+      autorange = TRUE
+    ),
+    updatemenus = list(
+      list(
+        type = "buttons", direction = "right",
+        x = 0, y = 1.15, xanchor = "left",
+        buttons = botones_condiciones_boxplot
+      )
+    )
+  ) %>%
+  config(responsive = TRUE)
+
+p_grafico_condiciones_boxplot <- p_grafico_condiciones_boxplot %>%
+  htmlwidgets::onRender(
+    "function(el) {
+      el.style.height = '700px';
+      if (el.parentElement) { el.parentElement.style.height = '700px'; }
+    }"
+  )
+
+htmltools::div(
+  class = "card",
+  htmltools::div(class = "card-title",
+                 "Concentración de la propiedad empresarial"),
+  htmltools::div(
+    id = "concentracion_propiedad_condiciones_boxplot",
+    style = "position:relative;",
+    p_grafico_condiciones_boxplot
+  )
+)
+
+```
+
+### 1.2.3 Accionistas principiales y grupos familiares.
+
+Examinaremos por la agrupación seleccionada las características de los accionistas principales de las compañías. Recordemos que tenemos una tabla adicional con variables adicionales para estos 500 principales accionistas que salieron de la base de datos. Para los siguientes resultados no tomaremos en cuenta el resto de accionistas de las empresas.
+
+Comenzemos por la primera variable, ownership_structure. La podemos visualizar mejor en el siguiente gráfico, agrupada por  `r agrupacion`.
+
+```{r}
+# -----------------------------------------------------------
+# 1. Preparación de los datos
+# -----------------------------------------------------------
+variable_trazas <- "ownership_structure"
+
+tabla_datos_grafico <- tabla_accionistas_principales |>
+  group_by(!!sym(agrupacion), !!sym(variable_trazas)) |>
+  summarise(
+    total = n(),
+    .groups = "drop"
+  ) |>
+  complete(
+    !!sym(agrupacion), !!sym(variable_trazas),
+    fill = list(total = 0)
+  ) |>
+  group_by(!!sym(agrupacion)) |>
+  mutate(
+    per_total = round(total/sum(total),2)
+  ) |>
+  ungroup()
+
+valores_trazas <- sort(unique(tabla_datos_grafico[[variable_trazas]]))
+
+# Títulos del eje Y y etiquetas de los botones
+variables_grafico <- c(
+  total           = "Total de empresas",
+  per_total       = "Porcentaje de empresas"
+)
+
+labels_botones_grafico <- c(
+  total           = "# Total",
+  per_total       = "% Total"
+)
+
+barmode_grafico <- c(
+  total     = "group",
+  per_total = "stack"
+)
+
+formato_eje_grafico <- list(
+  total = list(
+    tickformat = ",", tickprefix = "", ticksuffix = "",
+    fmt = scales::label_comma(accuracy = 1)
+  ),
+  per_total = list(
+    tickformat = ".0%", tickprefix = "", ticksuffix = "",
+    fmt = scales::label_percent(accuracy = 0.1)
+  )
+)
+
+colores_grafico <- setNames(
+  hcl.colors(length(valores_trazas), palette = "Dark 3"),
+  valores_trazas
+)
+
+construir_datos_grafico <- function(var_col) {
+  var_label <- variables_grafico[[var_col]]
+  fmt <- formato_eje_grafico[[var_col]]$fmt
+  
+  datos_trazas <- lapply(valores_trazas, function(traza){
+    d <- tabla_datos_grafico |> filter(!!sym(variable_trazas) == traza)
+    list(
+      x = as.character(d[[agrupacion]]),
+      y = d[[var_col]],
+      hovertext = paste0(
+        "<b>",d[[agrupacion]],"</b><br>",
+        traza,": ",fmt(d[[var_col]])
+      )
+    )
+  })
+  names(datos_trazas) <- valores_trazas
+  datos_trazas
+}
+
+datos_por_var_grafico <- lapply(names(variables_grafico), construir_datos_grafico)
+names(datos_por_var_grafico) <- names(variables_grafico)
+
+
+# -----------------------------------------------------------
+# 2. Gráfico base — una traza por tercil, agrupadas por país
+# -----------------------------------------------------------
+
+var_inicial_grafico <- "total"
+id_grafico   <- paste0("grafico_accionistas_principales_", variable_trazas)
+
+p_grafico <- plot_ly()
+
+for(traza in valores_trazas){
+  d <- datos_por_var_grafico[[var_inicial_grafico]][[traza]]
+  p_grafico <- p_grafico |>
+    add_trace(
+      type = "bar",
+      x = d$x,
+      y = d$y,
+      hovertext = d$hovertext,
+      hoverinfo = "text",
+      name = tools::toTitleCase(traza),
+      marker = list(color = colores_grafico[[traza]]),
+      visible = TRUE
+    )
+}
+
+
+num_trazas_grafico <- length(valores_trazas)
+idx_trazas_grafico <- 0:(num_trazas_grafico - 1)
+
+# -----------------------------------------------------------
+# 3. Botones de variable
+# -----------------------------------------------------------
+
+botones_variables_grafico <- lapply(names(variables_grafico), function(v) {
+  list(
+    method = "update",
+    args = list(
+      list(
+        y         = lapply(valores_trazas, function(t) unname(datos_por_var_grafico[[v]][[t]]$y)),
+        hovertext = lapply(valores_trazas, function(t) unname(datos_por_var_grafico[[v]][[t]]$hovertext))
+      ),
+      list(
+        barmode             = unname(barmode_grafico[[v]]),
+        `yaxis.title.text`  = unname(variables_grafico[[v]]),
+        `yaxis.tickformat`  = formato_eje_grafico[[v]]$tickformat,
+        `yaxis.tickprefix`  = formato_eje_grafico[[v]]$tickprefix,
+        `yaxis.autorange`   = TRUE
+      ),
+      idx_trazas_grafico
+    ),
+    label = unname(labels_botones_grafico[[v]])
+  )
+})  
+  
+
+# -----------------------------------------------------------
+# 4. Layout
+# -----------------------------------------------------------
+
+p_grafico <- p_grafico %>% layout(
+  height = 550,
+  barmode = unname(barmode_grafico[[var_inicial_grafico]]),
+  margin = list(t = 90, r = 40),
+  xaxis = list(title = NULL),
+  yaxis = list(
+    title = variables_grafico[[var_inicial_grafico]],
+    tickformat = formato_eje_grafico[[var_inicial_grafico]]$tickformat,
+    tickprefix = formato_eje_grafico[[var_inicial_grafico]]$tickprefix,
+    autorange = TRUE
+  ),
+  #legend = list(title = list(text = "Tercil")),
+  updatemenus = list(
+    list(
+      type = "buttons", direction = "right",
+      x = 0, y = 1.15, xanchor = "left",
+      buttons = botones_variables_grafico
+    )
+  )
+) %>%
+  config(responsive = TRUE)
+
+p_grafico <- p_grafico %>%
+  htmlwidgets::onRender(
+    "function(el) {
+      el.style.height = '550px';
+      if (el.parentElement) { el.parentElement.style.height = '550px'; }
+    }"
+  )
+
+htmltools::div(
+  class = "card",
+  htmltools::div(class = "card-title", paste0("Gráfico accionistas principales por ",variable_trazas)),
+  htmltools::div(
+    id = id_grafico,
+    style = "position:relative;",
+    p_grafico
+  )
+)
+```
+
+
+Ahora para ownership_specific
+
+```{r}
+# -----------------------------------------------------------
+# 1. Preparación de los datos
+# -----------------------------------------------------------
+variable_trazas <- "ownership_specific"
+
+tabla_datos_grafico <- tabla_accionistas_principales |>
+  group_by(!!sym(agrupacion), !!sym(variable_trazas)) |>
+  summarise(
+    total = n(),
+    .groups = "drop"
+  ) |>
+  complete(
+    !!sym(agrupacion), !!sym(variable_trazas),
+    fill = list(total = 0)
+  ) |>
+  group_by(!!sym(agrupacion)) |>
+  mutate(
+    per_total = round(total/sum(total),2)
+  ) |>
+  ungroup()
+
+valores_trazas <- sort(unique(tabla_datos_grafico[[variable_trazas]]))
+
+# Títulos del eje Y y etiquetas de los botones
+variables_grafico <- c(
+  total           = "Total de empresas",
+  per_total       = "Porcentaje de empresas"
+)
+
+labels_botones_grafico <- c(
+  total           = "# Total",
+  per_total       = "% Total"
+)
+
+barmode_grafico <- c(
+  total     = "group",
+  per_total = "stack"
+)
+
+formato_eje_grafico <- list(
+  total = list(
+    tickformat = ",", tickprefix = "", ticksuffix = "",
+    fmt = scales::label_comma(accuracy = 1)
+  ),
+  per_total = list(
+    tickformat = ".0%", tickprefix = "", ticksuffix = "",
+    fmt = scales::label_percent(accuracy = 0.1)
+  )
+)
+
+colores_grafico <- setNames(
+  hcl.colors(length(valores_trazas), palette = "Dark 3"),
+  valores_trazas
+)
+
+construir_datos_grafico <- function(var_col) {
+  var_label <- variables_grafico[[var_col]]
+  fmt <- formato_eje_grafico[[var_col]]$fmt
+  
+  datos_trazas <- lapply(valores_trazas, function(traza){
+    d <- tabla_datos_grafico |> filter(!!sym(variable_trazas) == traza)
+    list(
+      x = as.character(d[[agrupacion]]),
+      y = d[[var_col]],
+      hovertext = paste0(
+        "<b>",d[[agrupacion]],"</b><br>",
+        traza,": ",fmt(d[[var_col]])
+      )
+    )
+  })
+  names(datos_trazas) <- valores_trazas
+  datos_trazas
+}
+
+datos_por_var_grafico <- lapply(names(variables_grafico), construir_datos_grafico)
+names(datos_por_var_grafico) <- names(variables_grafico)
+
+
+# -----------------------------------------------------------
+# 2. Gráfico base — una traza por tercil, agrupadas por país
+# -----------------------------------------------------------
+
+var_inicial_grafico <- "total"
+id_grafico   <- paste0("grafico_accionistas_principales_", variable_trazas)
+
+p_grafico <- plot_ly()
+
+for(traza in valores_trazas){
+  d <- datos_por_var_grafico[[var_inicial_grafico]][[traza]]
+  p_grafico <- p_grafico |>
+    add_trace(
+      type = "bar",
+      x = d$x,
+      y = d$y,
+      hovertext = d$hovertext,
+      hoverinfo = "text",
+      name = tools::toTitleCase(traza),
+      marker = list(color = colores_grafico[[traza]]),
+      visible = TRUE
+    )
+}
+
+
+num_trazas_grafico <- length(valores_trazas)
+idx_trazas_grafico <- 0:(num_trazas_grafico - 1)
+
+# -----------------------------------------------------------
+# 3. Botones de variable
+# -----------------------------------------------------------
+
+botones_variables_grafico <- lapply(names(variables_grafico), function(v) {
+  list(
+    method = "update",
+    args = list(
+      list(
+        y         = lapply(valores_trazas, function(t) unname(datos_por_var_grafico[[v]][[t]]$y)),
+        hovertext = lapply(valores_trazas, function(t) unname(datos_por_var_grafico[[v]][[t]]$hovertext))
+      ),
+      list(
+        barmode             = unname(barmode_grafico[[v]]),
+        `yaxis.title.text`  = unname(variables_grafico[[v]]),
+        `yaxis.tickformat`  = formato_eje_grafico[[v]]$tickformat,
+        `yaxis.tickprefix`  = formato_eje_grafico[[v]]$tickprefix,
+        `yaxis.autorange`   = TRUE
+      ),
+      idx_trazas_grafico
+    ),
+    label = unname(labels_botones_grafico[[v]])
+  )
+})  
+  
+
+# -----------------------------------------------------------
+# 4. Layout
+# -----------------------------------------------------------
+
+p_grafico <- p_grafico %>% layout(
+  height = 550,
+  barmode = unname(barmode_grafico[[var_inicial_grafico]]),
+  margin = list(t = 90, r = 40),
+  xaxis = list(title = NULL),
+  yaxis = list(
+    title = variables_grafico[[var_inicial_grafico]],
+    tickformat = formato_eje_grafico[[var_inicial_grafico]]$tickformat,
+    tickprefix = formato_eje_grafico[[var_inicial_grafico]]$tickprefix,
+    autorange = TRUE
+  ),
+  #legend = list(title = list(text = "Tercil")),
+  updatemenus = list(
+    list(
+      type = "buttons", direction = "right",
+      x = 0, y = 1.15, xanchor = "left",
+      buttons = botones_variables_grafico
+    )
+  )
+) %>%
+  config(responsive = TRUE)
+
+p_grafico <- p_grafico %>%
+  htmlwidgets::onRender(
+    "function(el) {
+      el.style.height = '550px';
+      if (el.parentElement) { el.parentElement.style.height = '550px'; }
+    }"
+  )
+
+htmltools::div(
+  class = "card",
+  htmltools::div(class = "card-title", paste0("Gráfico accionistas principales por ",variable_trazas)),
+  htmltools::div(
+    id = id_grafico,
+    style = "position:relative;",
+    p_grafico
+  )
+)
+```
+
+Ahora con ownership_family
+
+```{r}
+# -----------------------------------------------------------
+# 1. Preparación de los datos
+# -----------------------------------------------------------
+variable_trazas <- "ownership_family"
+
+tabla_datos_grafico <- tabla_accionistas_principales |>
+  group_by(!!sym(agrupacion), !!sym(variable_trazas)) |>
+  filter(!!sym(variable_trazas) != "no") |>
+  summarise(
+    total = n(),
+    .groups = "drop"
+  ) |>
+  complete(
+    !!sym(agrupacion), !!sym(variable_trazas),
+    fill = list(total = 0)
+  ) |>
+  group_by(!!sym(agrupacion)) |>
+  mutate(
+    per_total = round(total/sum(total),2)
+  ) |>
+  ungroup()
+
+valores_trazas <- sort(unique(tabla_datos_grafico[[variable_trazas]]))
+
+# Títulos del eje Y y etiquetas de los botones
+variables_grafico <- c(
+  total           = "Total de empresas",
+  per_total       = "Porcentaje de empresas"
+)
+
+labels_botones_grafico <- c(
+  total           = "# Total",
+  per_total       = "% Total"
+)
+
+barmode_grafico <- c(
+  total     = "group",
+  per_total = "stack"
+)
+
+formato_eje_grafico <- list(
+  total = list(
+    tickformat = ",", tickprefix = "", ticksuffix = "",
+    fmt = scales::label_comma(accuracy = 1)
+  ),
+  per_total = list(
+    tickformat = ".0%", tickprefix = "", ticksuffix = "",
+    fmt = scales::label_percent(accuracy = 0.1)
+  )
+)
+
+colores_grafico <- setNames(
+  hcl.colors(length(valores_trazas), palette = "Dark 3"),
+  valores_trazas
+)
+
+construir_datos_grafico <- function(var_col) {
+  var_label <- variables_grafico[[var_col]]
+  fmt <- formato_eje_grafico[[var_col]]$fmt
+  
+  datos_trazas <- lapply(valores_trazas, function(traza){
+    d <- tabla_datos_grafico |> filter(!!sym(variable_trazas) == traza)
+    list(
+      x = as.character(d[[agrupacion]]),
+      y = d[[var_col]],
+      hovertext = paste0(
+        "<b>",d[[agrupacion]],"</b><br>",
+        traza,": ",fmt(d[[var_col]])
+      )
+    )
+  })
+  names(datos_trazas) <- valores_trazas
+  datos_trazas
+}
+
+datos_por_var_grafico <- lapply(names(variables_grafico), construir_datos_grafico)
+names(datos_por_var_grafico) <- names(variables_grafico)
+
+
+# -----------------------------------------------------------
+# 2. Gráfico base
+# -----------------------------------------------------------
+
+var_inicial_grafico <- "total"
+id_grafico   <- paste0("grafico_accionistas_principales_", variable_trazas)
+
+p_grafico <- plot_ly()
+
+for(traza in valores_trazas){
+  d <- datos_por_var_grafico[[var_inicial_grafico]][[traza]]
+  p_grafico <- p_grafico |>
+    add_trace(
+      type = "bar",
+      x = d$x,
+      y = d$y,
+      hovertext = d$hovertext,
+      hoverinfo = "text",
+      name = tools::toTitleCase(traza),
+      marker = list(color = colores_grafico[[traza]]),
+      visible = TRUE
+    )
+}
+
+
+num_trazas_grafico <- length(valores_trazas)
+idx_trazas_grafico <- 0:(num_trazas_grafico - 1)
+
+# -----------------------------------------------------------
+# 3. Botones de variable
+# -----------------------------------------------------------
+
+botones_variables_grafico <- lapply(names(variables_grafico), function(v) {
+  list(
+    method = "update",
+    args = list(
+      list(
+        y         = lapply(valores_trazas, function(t) unname(datos_por_var_grafico[[v]][[t]]$y)),
+        hovertext = lapply(valores_trazas, function(t) unname(datos_por_var_grafico[[v]][[t]]$hovertext))
+      ),
+      list(
+        barmode             = unname(barmode_grafico[[v]]),
+        `yaxis.title.text`  = unname(variables_grafico[[v]]),
+        `yaxis.tickformat`  = formato_eje_grafico[[v]]$tickformat,
+        `yaxis.tickprefix`  = formato_eje_grafico[[v]]$tickprefix,
+        `yaxis.autorange`   = TRUE
+      ),
+      idx_trazas_grafico
+    ),
+    label = unname(labels_botones_grafico[[v]])
+  )
+})  
+  
+
+# -----------------------------------------------------------
+# 4. Layout
+# -----------------------------------------------------------
+
+p_grafico <- p_grafico %>% layout(
+  height = 550,
+  barmode = unname(barmode_grafico[[var_inicial_grafico]]),
+  margin = list(t = 90, r = 40),
+  xaxis = list(title = NULL),
+  yaxis = list(
+    title = variables_grafico[[var_inicial_grafico]],
+    tickformat = formato_eje_grafico[[var_inicial_grafico]]$tickformat,
+    tickprefix = formato_eje_grafico[[var_inicial_grafico]]$tickprefix,
+    autorange = TRUE
+  ),
+  #legend = list(title = list(text = "Tercil")),
+  updatemenus = list(
+    list(
+      type = "buttons", direction = "right",
+      x = 0, y = 1.15, xanchor = "left",
+      buttons = botones_variables_grafico
+    )
+  )
+) %>%
+  config(responsive = TRUE)
+
+p_grafico <- p_grafico %>%
+  htmlwidgets::onRender(
+    "function(el) {
+      el.style.height = '550px';
+      if (el.parentElement) { el.parentElement.style.height = '550px'; }
+    }"
+  )
+
+htmltools::div(
+  class = "card",
+  htmltools::div(class = "card-title", paste0("Gráfico accionistas principales por ",variable_trazas)),
+  htmltools::div(
+    id = id_grafico,
+    style = "position:relative;",
+    p_grafico
+  )
+)
+```
+
+Ahora con principal_activity
+
+```{r}
+# -----------------------------------------------------------
+# 1. Preparación de los datos
+# -----------------------------------------------------------
+variable_trazas <- "principal_activity"
+
+tabla_datos_grafico <- tabla_accionistas_principales |>
+  group_by(!!sym(agrupacion), !!sym(variable_trazas)) |>
+  summarise(
+    total = n(),
+    .groups = "drop"
+  ) |>
+  complete(
+    !!sym(agrupacion), !!sym(variable_trazas),
+    fill = list(total = 0)
+  ) |>
+  group_by(!!sym(agrupacion)) |>
+  mutate(
+    per_total = round(total/sum(total),2)
+  ) |>
+  ungroup()
+
+valores_trazas <- sort(unique(tabla_datos_grafico[[variable_trazas]]))
+
+# Títulos del eje Y y etiquetas de los botones
+variables_grafico <- c(
+  total           = "Total de empresas",
+  per_total       = "Porcentaje de empresas"
+)
+
+labels_botones_grafico <- c(
+  total           = "# Total",
+  per_total       = "% Total"
+)
+
+barmode_grafico <- c(
+  total     = "group",
+  per_total = "stack"
+)
+
+formato_eje_grafico <- list(
+  total = list(
+    tickformat = ",", tickprefix = "", ticksuffix = "",
+    fmt = scales::label_comma(accuracy = 1)
+  ),
+  per_total = list(
+    tickformat = ".0%", tickprefix = "", ticksuffix = "",
+    fmt = scales::label_percent(accuracy = 0.1)
+  )
+)
+
+colores_grafico <- setNames(
+  hcl.colors(length(valores_trazas), palette = "Dark 3"),
+  valores_trazas
+)
+
+construir_datos_grafico <- function(var_col) {
+  var_label <- variables_grafico[[var_col]]
+  fmt <- formato_eje_grafico[[var_col]]$fmt
+  
+  datos_trazas <- lapply(valores_trazas, function(traza){
+    d <- tabla_datos_grafico |> filter(!!sym(variable_trazas) == traza)
+    list(
+      x = as.character(d[[agrupacion]]),
+      y = d[[var_col]],
+      hovertext = paste0(
+        "<b>",d[[agrupacion]],"</b><br>",
+        traza,": ",fmt(d[[var_col]])
+      )
+    )
+  })
+  names(datos_trazas) <- valores_trazas
+  datos_trazas
+}
+
+datos_por_var_grafico <- lapply(names(variables_grafico), construir_datos_grafico)
+names(datos_por_var_grafico) <- names(variables_grafico)
+
+
+# -----------------------------------------------------------
+# 2. Gráfico base — una traza por tercil, agrupadas por país
+# -----------------------------------------------------------
+
+var_inicial_grafico <- "total"
+id_grafico   <- paste0("grafico_accionistas_principales_", variable_trazas)
+
+p_grafico <- plot_ly()
+
+for(traza in valores_trazas){
+  d <- datos_por_var_grafico[[var_inicial_grafico]][[traza]]
+  p_grafico <- p_grafico |>
+    add_trace(
+      type = "bar",
+      x = d$x,
+      y = d$y,
+      hovertext = d$hovertext,
+      hoverinfo = "text",
+      name = tools::toTitleCase(traza),
+      marker = list(color = colores_grafico[[traza]]),
+      visible = TRUE
+    )
+}
+
+
+num_trazas_grafico <- length(valores_trazas)
+idx_trazas_grafico <- 0:(num_trazas_grafico - 1)
+
+# -----------------------------------------------------------
+# 3. Botones de variable
+# -----------------------------------------------------------
+
+botones_variables_grafico <- lapply(names(variables_grafico), function(v) {
+  list(
+    method = "update",
+    args = list(
+      list(
+        y         = lapply(valores_trazas, function(t) unname(datos_por_var_grafico[[v]][[t]]$y)),
+        hovertext = lapply(valores_trazas, function(t) unname(datos_por_var_grafico[[v]][[t]]$hovertext))
+      ),
+      list(
+        barmode             = unname(barmode_grafico[[v]]),
+        `yaxis.title.text`  = unname(variables_grafico[[v]]),
+        `yaxis.tickformat`  = formato_eje_grafico[[v]]$tickformat,
+        `yaxis.tickprefix`  = formato_eje_grafico[[v]]$tickprefix,
+        `yaxis.autorange`   = TRUE
+      ),
+      idx_trazas_grafico
+    ),
+    label = unname(labels_botones_grafico[[v]])
+  )
+})  
+  
+
+# -----------------------------------------------------------
+# 4. Layout
+# -----------------------------------------------------------
+
+p_grafico <- p_grafico %>% layout(
+  height = 550,
+  barmode = unname(barmode_grafico[[var_inicial_grafico]]),
+  margin = list(t = 90, r = 40),
+  xaxis = list(title = NULL),
+  yaxis = list(
+    title = variables_grafico[[var_inicial_grafico]],
+    tickformat = formato_eje_grafico[[var_inicial_grafico]]$tickformat,
+    tickprefix = formato_eje_grafico[[var_inicial_grafico]]$tickprefix,
+    autorange = TRUE
+  ),
+  #legend = list(title = list(text = "Tercil")),
+  updatemenus = list(
+    list(
+      type = "buttons", direction = "right",
+      x = 0, y = 1.15, xanchor = "left",
+      buttons = botones_variables_grafico
+    )
+  )
+) %>%
+  config(responsive = TRUE)
+
+p_grafico <- p_grafico %>%
+  htmlwidgets::onRender(
+    "function(el) {
+      el.style.height = '550px';
+      if (el.parentElement) { el.parentElement.style.height = '550px'; }
+    }"
+  )
+
+htmltools::div(
+  class = "card",
+  htmltools::div(class = "card-title", paste0("Gráfico accionistas principales por ",variable_trazas)),
+  htmltools::div(
+    id = id_grafico,
+    style = "position:relative;",
+    p_grafico
+  )
+)
+```
+
+Ahora con finance
+
+```{r}
+# -----------------------------------------------------------
+# 1. Preparación de los datos
+# -----------------------------------------------------------
+variable_trazas <- "finance"
+
+tabla_datos_grafico <- tabla_accionistas_principales |>
+  group_by(!!sym(agrupacion), !!sym(variable_trazas)) |>
+  summarise(
+    total = n(),
+    .groups = "drop"
+  ) |>
+  complete(
+    !!sym(agrupacion), !!sym(variable_trazas),
+    fill = list(total = 0)
+  ) |>
+  group_by(!!sym(agrupacion)) |>
+  mutate(
+    per_total = round(total/sum(total),2)
+  ) |>
+  ungroup()
+
+valores_trazas <- sort(unique(tabla_datos_grafico[[variable_trazas]]))
+
+# Títulos del eje Y y etiquetas de los botones
+variables_grafico <- c(
+  total           = "Total de empresas",
+  per_total       = "Porcentaje de empresas"
+)
+
+labels_botones_grafico <- c(
+  total           = "# Total",
+  per_total       = "% Total"
+)
+
+barmode_grafico <- c(
+  total     = "group",
+  per_total = "stack"
+)
+
+formato_eje_grafico <- list(
+  total = list(
+    tickformat = ",", tickprefix = "", ticksuffix = "",
+    fmt = scales::label_comma(accuracy = 1)
+  ),
+  per_total = list(
+    tickformat = ".0%", tickprefix = "", ticksuffix = "",
+    fmt = scales::label_percent(accuracy = 0.1)
+  )
+)
+
+colores_grafico <- setNames(
+  hcl.colors(length(valores_trazas), palette = "Dark 3"),
+  valores_trazas
+)
+
+construir_datos_grafico <- function(var_col) {
+  var_label <- variables_grafico[[var_col]]
+  fmt <- formato_eje_grafico[[var_col]]$fmt
+  
+  datos_trazas <- lapply(valores_trazas, function(traza){
+    d <- tabla_datos_grafico |> filter(!!sym(variable_trazas) == traza)
+    list(
+      x = as.character(d[[agrupacion]]),
+      y = d[[var_col]],
+      hovertext = paste0(
+        "<b>",d[[agrupacion]],"</b><br>",
+        traza,": ",fmt(d[[var_col]])
+      )
+    )
+  })
+  names(datos_trazas) <- valores_trazas
+  datos_trazas
+}
+
+datos_por_var_grafico <- lapply(names(variables_grafico), construir_datos_grafico)
+names(datos_por_var_grafico) <- names(variables_grafico)
+
+
+# -----------------------------------------------------------
+# 2. Gráfico base — una traza por tercil, agrupadas por país
+# -----------------------------------------------------------
+
+var_inicial_grafico <- "total"
+id_grafico   <- paste0("grafico_accionistas_principales_", variable_trazas)
+
+p_grafico <- plot_ly()
+
+for(traza in valores_trazas){
+  d <- datos_por_var_grafico[[var_inicial_grafico]][[traza]]
+  p_grafico <- p_grafico |>
+    add_trace(
+      type = "bar",
+      x = d$x,
+      y = d$y,
+      hovertext = d$hovertext,
+      hoverinfo = "text",
+      name = tools::toTitleCase(traza),
+      marker = list(color = colores_grafico[[traza]]),
+      visible = TRUE
+    )
+}
+
+
+num_trazas_grafico <- length(valores_trazas)
+idx_trazas_grafico <- 0:(num_trazas_grafico - 1)
+
+# -----------------------------------------------------------
+# 3. Botones de variable
+# -----------------------------------------------------------
+
+botones_variables_grafico <- lapply(names(variables_grafico), function(v) {
+  list(
+    method = "update",
+    args = list(
+      list(
+        y         = lapply(valores_trazas, function(t) unname(datos_por_var_grafico[[v]][[t]]$y)),
+        hovertext = lapply(valores_trazas, function(t) unname(datos_por_var_grafico[[v]][[t]]$hovertext))
+      ),
+      list(
+        barmode             = unname(barmode_grafico[[v]]),
+        `yaxis.title.text`  = unname(variables_grafico[[v]]),
+        `yaxis.tickformat`  = formato_eje_grafico[[v]]$tickformat,
+        `yaxis.tickprefix`  = formato_eje_grafico[[v]]$tickprefix,
+        `yaxis.autorange`   = TRUE
+      ),
+      idx_trazas_grafico
+    ),
+    label = unname(labels_botones_grafico[[v]])
+  )
+})  
+  
+
+# -----------------------------------------------------------
+# 4. Layout
+# -----------------------------------------------------------
+
+p_grafico <- p_grafico %>% layout(
+  height = 550,
+  barmode = unname(barmode_grafico[[var_inicial_grafico]]),
+  margin = list(t = 90, r = 40),
+  xaxis = list(title = NULL),
+  yaxis = list(
+    title = variables_grafico[[var_inicial_grafico]],
+    tickformat = formato_eje_grafico[[var_inicial_grafico]]$tickformat,
+    tickprefix = formato_eje_grafico[[var_inicial_grafico]]$tickprefix,
+    autorange = TRUE
+  ),
+  #legend = list(title = list(text = "Tercil")),
+  updatemenus = list(
+    list(
+      type = "buttons", direction = "right",
+      x = 0, y = 1.15, xanchor = "left",
+      buttons = botones_variables_grafico
+    )
+  )
+) %>%
+  config(responsive = TRUE)
+
+p_grafico <- p_grafico %>%
+  htmlwidgets::onRender(
+    "function(el) {
+      el.style.height = '550px';
+      if (el.parentElement) { el.parentElement.style.height = '550px'; }
+    }"
+  )
+
+htmltools::div(
+  class = "card",
+  htmltools::div(class = "card-title", paste0("Gráfico accionistas principales por ",variable_trazas)),
+  htmltools::div(
+    id = id_grafico,
+    style = "position:relative;",
+    p_grafico
+  )
+)
+```
+
+Ahora con country
+
+```{r}
+# -----------------------------------------------------------
+# 1. Preparación de los datos
+# -----------------------------------------------------------
+variable_trazas <- "country"
+
+tabla_datos_grafico <- tabla_accionistas_principales |>
+  group_by(!!sym(agrupacion), !!sym(variable_trazas)) |>
+  summarise(
+    total = n(),
+    .groups = "drop"
+  ) |>
+  complete(
+    !!sym(agrupacion), !!sym(variable_trazas),
+    fill = list(total = 0)
+  ) |>
+  group_by(!!sym(agrupacion)) |>
+  mutate(
+    per_total = round(total/sum(total),2)
+  ) |>
+  ungroup()
+
+valores_trazas <- sort(unique(tabla_datos_grafico[[variable_trazas]]))
+
+# Títulos del eje Y y etiquetas de los botones
+variables_grafico <- c(
+  total           = "Total de empresas",
+  per_total       = "Porcentaje de empresas"
+)
+
+labels_botones_grafico <- c(
+  total           = "# Total",
+  per_total       = "% Total"
+)
+
+barmode_grafico <- c(
+  total     = "group",
+  per_total = "stack"
+)
+
+formato_eje_grafico <- list(
+  total = list(
+    tickformat = ",", tickprefix = "", ticksuffix = "",
+    fmt = scales::label_comma(accuracy = 1)
+  ),
+  per_total = list(
+    tickformat = ".0%", tickprefix = "", ticksuffix = "",
+    fmt = scales::label_percent(accuracy = 0.1)
+  )
+)
+
+colores_grafico <- setNames(
+  hcl.colors(length(valores_trazas), palette = "Dark 3"),
+  valores_trazas
+)
+
+construir_datos_grafico <- function(var_col) {
+  var_label <- variables_grafico[[var_col]]
+  fmt <- formato_eje_grafico[[var_col]]$fmt
+  
+  datos_trazas <- lapply(valores_trazas, function(traza){
+    d <- tabla_datos_grafico |> filter(!!sym(variable_trazas) == traza)
+    list(
+      x = as.character(d[[agrupacion]]),
+      y = d[[var_col]],
+      hovertext = paste0(
+        "<b>",d[[agrupacion]],"</b><br>",
+        traza,": ",fmt(d[[var_col]])
+      )
+    )
+  })
+  names(datos_trazas) <- valores_trazas
+  datos_trazas
+}
+
+datos_por_var_grafico <- lapply(names(variables_grafico), construir_datos_grafico)
+names(datos_por_var_grafico) <- names(variables_grafico)
+
+
+# -----------------------------------------------------------
+# 2. Gráfico base — una traza por tercil, agrupadas por país
+# -----------------------------------------------------------
+
+var_inicial_grafico <- "total"
+id_grafico   <- paste0("grafico_accionistas_principales_", variable_trazas)
+
+p_grafico <- plot_ly()
+
+for(traza in valores_trazas){
+  d <- datos_por_var_grafico[[var_inicial_grafico]][[traza]]
+  p_grafico <- p_grafico |>
+    add_trace(
+      type = "bar",
+      x = d$x,
+      y = d$y,
+      hovertext = d$hovertext,
+      hoverinfo = "text",
+      name = tools::toTitleCase(traza),
+      marker = list(color = colores_grafico[[traza]]),
+      visible = TRUE
+    )
+}
+
+
+num_trazas_grafico <- length(valores_trazas)
+idx_trazas_grafico <- 0:(num_trazas_grafico - 1)
+
+# -----------------------------------------------------------
+# 3. Botones de variable
+# -----------------------------------------------------------
+
+botones_variables_grafico <- lapply(names(variables_grafico), function(v) {
+  list(
+    method = "update",
+    args = list(
+      list(
+        y         = lapply(valores_trazas, function(t) unname(datos_por_var_grafico[[v]][[t]]$y)),
+        hovertext = lapply(valores_trazas, function(t) unname(datos_por_var_grafico[[v]][[t]]$hovertext))
+      ),
+      list(
+        barmode             = unname(barmode_grafico[[v]]),
+        `yaxis.title.text`  = unname(variables_grafico[[v]]),
+        `yaxis.tickformat`  = formato_eje_grafico[[v]]$tickformat,
+        `yaxis.tickprefix`  = formato_eje_grafico[[v]]$tickprefix,
+        `yaxis.autorange`   = TRUE
+      ),
+      idx_trazas_grafico
+    ),
+    label = unname(labels_botones_grafico[[v]])
+  )
+})  
+  
+
+# -----------------------------------------------------------
+# 4. Layout
+# -----------------------------------------------------------
+
+p_grafico <- p_grafico %>% layout(
+  height = 550,
+  barmode = unname(barmode_grafico[[var_inicial_grafico]]),
+  margin = list(t = 90, r = 40),
+  xaxis = list(title = NULL),
+  yaxis = list(
+    title = variables_grafico[[var_inicial_grafico]],
+    tickformat = formato_eje_grafico[[var_inicial_grafico]]$tickformat,
+    tickprefix = formato_eje_grafico[[var_inicial_grafico]]$tickprefix,
+    autorange = TRUE
+  ),
+  #legend = list(title = list(text = "Tercil")),
+  updatemenus = list(
+    list(
+      type = "buttons", direction = "right",
+      x = 0, y = 1.15, xanchor = "left",
+      buttons = botones_variables_grafico
+    )
+  )
+) %>%
+  config(responsive = TRUE)
+
+p_grafico <- p_grafico %>%
+  htmlwidgets::onRender(
+    "function(el) {
+      el.style.height = '550px';
+      if (el.parentElement) { el.parentElement.style.height = '550px'; }
+    }"
+  )
+
+htmltools::div(
+  class = "card",
+  htmltools::div(class = "card-title", paste0("Gráfico accionistas principales por ",variable_trazas)),
+  htmltools::div(
+    id = id_grafico,
+    style = "position:relative;",
+    p_grafico
+  )
+)
+```
+
+Ahora con region
+
+```{r}
+# -----------------------------------------------------------
+# 1. Preparación de los datos
+# -----------------------------------------------------------
+variable_trazas <- "region"
+
+tabla_datos_grafico <- tabla_accionistas_principales |>
+  group_by(!!sym(agrupacion), !!sym(variable_trazas)) |>
+  summarise(
+    total = n(),
+    .groups = "drop"
+  ) |>
+  complete(
+    !!sym(agrupacion), !!sym(variable_trazas),
+    fill = list(total = 0)
+  ) |>
+  group_by(!!sym(agrupacion)) |>
+  mutate(
+    per_total = round(total/sum(total),2)
+  ) |>
+  ungroup()
+
+valores_trazas <- sort(unique(tabla_datos_grafico[[variable_trazas]]))
+
+# Títulos del eje Y y etiquetas de los botones
+variables_grafico <- c(
+  total           = "Total de empresas",
+  per_total       = "Porcentaje de empresas"
+)
+
+labels_botones_grafico <- c(
+  total           = "# Total",
+  per_total       = "% Total"
+)
+
+barmode_grafico <- c(
+  total     = "group",
+  per_total = "stack"
+)
+
+formato_eje_grafico <- list(
+  total = list(
+    tickformat = ",", tickprefix = "", ticksuffix = "",
+    fmt = scales::label_comma(accuracy = 1)
+  ),
+  per_total = list(
+    tickformat = ".0%", tickprefix = "", ticksuffix = "",
+    fmt = scales::label_percent(accuracy = 0.1)
+  )
+)
+
+colores_grafico <- setNames(
+  hcl.colors(length(valores_trazas), palette = "Dark 3"),
+  valores_trazas
+)
+
+construir_datos_grafico <- function(var_col) {
+  var_label <- variables_grafico[[var_col]]
+  fmt <- formato_eje_grafico[[var_col]]$fmt
+  
+  datos_trazas <- lapply(valores_trazas, function(traza){
+    d <- tabla_datos_grafico |> filter(!!sym(variable_trazas) == traza)
+    list(
+      x = as.character(d[[agrupacion]]),
+      y = d[[var_col]],
+      hovertext = paste0(
+        "<b>",d[[agrupacion]],"</b><br>",
+        traza,": ",fmt(d[[var_col]])
+      )
+    )
+  })
+  names(datos_trazas) <- valores_trazas
+  datos_trazas
+}
+
+datos_por_var_grafico <- lapply(names(variables_grafico), construir_datos_grafico)
+names(datos_por_var_grafico) <- names(variables_grafico)
+
+
+# -----------------------------------------------------------
+# 2. Gráfico base — una traza por tercil, agrupadas por país
+# -----------------------------------------------------------
+
+var_inicial_grafico <- "total"
+id_grafico   <- paste0("grafico_accionistas_principales_", variable_trazas)
+
+p_grafico <- plot_ly()
+
+for(traza in valores_trazas){
+  d <- datos_por_var_grafico[[var_inicial_grafico]][[traza]]
+  p_grafico <- p_grafico |>
+    add_trace(
+      type = "bar",
+      x = d$x,
+      y = d$y,
+      hovertext = d$hovertext,
+      hoverinfo = "text",
+      name = tools::toTitleCase(traza),
+      marker = list(color = colores_grafico[[traza]]),
+      visible = TRUE
+    )
+}
+
+
+num_trazas_grafico <- length(valores_trazas)
+idx_trazas_grafico <- 0:(num_trazas_grafico - 1)
+
+# -----------------------------------------------------------
+# 3. Botones de variable
+# -----------------------------------------------------------
+
+botones_variables_grafico <- lapply(names(variables_grafico), function(v) {
+  list(
+    method = "update",
+    args = list(
+      list(
+        y         = lapply(valores_trazas, function(t) unname(datos_por_var_grafico[[v]][[t]]$y)),
+        hovertext = lapply(valores_trazas, function(t) unname(datos_por_var_grafico[[v]][[t]]$hovertext))
+      ),
+      list(
+        barmode             = unname(barmode_grafico[[v]]),
+        `yaxis.title.text`  = unname(variables_grafico[[v]]),
+        `yaxis.tickformat`  = formato_eje_grafico[[v]]$tickformat,
+        `yaxis.tickprefix`  = formato_eje_grafico[[v]]$tickprefix,
+        `yaxis.autorange`   = TRUE
+      ),
+      idx_trazas_grafico
+    ),
+    label = unname(labels_botones_grafico[[v]])
+  )
+})  
+  
+
+# -----------------------------------------------------------
+# 4. Layout
+# -----------------------------------------------------------
+
+p_grafico <- p_grafico %>% layout(
+  height = 550,
+  barmode = unname(barmode_grafico[[var_inicial_grafico]]),
+  margin = list(t = 90, r = 40),
+  xaxis = list(title = NULL),
+  yaxis = list(
+    title = variables_grafico[[var_inicial_grafico]],
+    tickformat = formato_eje_grafico[[var_inicial_grafico]]$tickformat,
+    tickprefix = formato_eje_grafico[[var_inicial_grafico]]$tickprefix,
+    autorange = TRUE
+  ),
+  #legend = list(title = list(text = "Tercil")),
+  updatemenus = list(
+    list(
+      type = "buttons", direction = "right",
+      x = 0, y = 1.15, xanchor = "left",
+      buttons = botones_variables_grafico
+    )
+  )
+) %>%
+  config(responsive = TRUE)
+
+p_grafico <- p_grafico %>%
+  htmlwidgets::onRender(
+    "function(el) {
+      el.style.height = '550px';
+      if (el.parentElement) { el.parentElement.style.height = '550px'; }
+    }"
+  )
+
+htmltools::div(
+  class = "card",
+  htmltools::div(class = "card-title", paste0("Gráfico accionistas principales por ",variable_trazas)),
+  htmltools::div(
+    id = id_grafico,
+    style = "position:relative;",
+    p_grafico
+  )
+)
+```
+
+## 1.3 Conclusiones preliminares de la exploración de datos por sectores.
+
+Hemos visto que los datos de las empresas y sus accionistas no siguen un patrón claro por sectores. Para los principales indicadores de concentración de las empresas y de las propiedades de sus accionistas, no hay distribuciones significativas por sector.
+
+Esto reconduce el camino de construcción del artículo, ya que ataña a uno de sus puntos de partida principales: que las empresas extractivas tenían características distintivas. Conduciremos a partir de ahora por tanto la exploración de los datos para desgranar mejor la información de las compañías mineras y petroleras, enfocándonos en las propiedades de sus accionistas y filiales y en su espacialización.
+
+
+# 2. Exploración de los datos de las empresas extractivas.
+
+En esta sección comprobaremos lo que dan de sí los datos de las empresas clasificadas como extractivas (sección 1.1). Tal y como hemos venido haciendo, lo primero que examineramos son las propiedades de sus accionistas. Nos enfocaremos en los accionistas en sí en esta ocasión, en vez de agregarlos por empresas.
+
+## 2.1 Accionistas por variables agregadas
+
+Lo primero es comprender de manera general cómo se distribuyen las principales categorías de los accionistas en las empresas del sector. Usaremos gráficos de distribicuión y agregados (stack bar) para variables tales como:
+
+País de inversión pais de destino
+Sector de inversión en extractivas
+Valores invertidos por accionistas en cada país
+Accionistas paises de inversión
+Totalizaciones por país
+Distribución de valores por país
+
+```{r}
+# --- 1. Datos ------------------------------------------------------
+tabla_grafico_boxplot <- tabla_accionistas_extractive %>%
+  group_by(empresa_pais) %>%
+  mutate(value = as.numeric(value)) %>%
+  arrange(desc(value)) %>%
+  filter(value > 0) %>%
+  slice(-(1:5)) %>%
+  ungroup()
+
+# Títulos del eje Y y etiquetas de los botones
+variables_grafico_boxplot <- c(
+  value       = "Valor invertido"
+)
+labels_botones_grafico_boxplot <- c(
+  value = "Valor invertido"
+)
+
+formato_eje_grafico_boxplot <- list(
+  value = list(
+    tickformat = ",.f", tickprefix = "", ticksuffix = "",
+    fmt = scales::label_comma(accuracy = 0.1)
+  )
+)
+
+paises <- sort(unique(tabla_grafico_boxplot$empresa_pais))
+colores_boxplot <- setNames(scales::hue_pal()(length(paises)), paises)
+colores_tipo <- c(nacional = "#1F77B4", extranjero = "#E4572E")
+
+# --- 2. Datos por variable: caja general + un bloque por país -------
+
+construir_datos_grafico_boxplot <- function(var_col) {
+  tabla     <- tabla_grafico_boxplot
+  var_label <- variables_grafico_boxplot[[var_col]]
+  fmt       <- formato_eje_grafico_boxplot[[var_col]]$fmt
+
+  bloque <- function(d) list(
+    
+    x = as.character(d[["empresa_pais"]]),
+    y = d[[var_col]],
+    hovertext = paste0(
+      "<b>Empresa: ", d$empresa, "</b><br>",
+      "Accionista: ", d$accionista, "<br>",
+      var_label, ": ", fmt(d[[var_col]])
+    )
+  )
+  list(
+    caja   = bloque(tabla),
+    paises = lapply(paises, function(p) bloque(tabla[which(tabla$accionista_pais == p), ]))
+  )
+}
+
+datos_por_var_grafico_boxplot <- lapply(
+  names(variables_grafico_boxplot),
+  construir_datos_grafico_boxplot
+  )
+names(datos_por_var_grafico_boxplot) <- names(variables_grafico_boxplot)
+
+variable_inicial_grafico_boxplot <- "value"
+
+# --- 3. Botones ----------------------------------------------------
+# Actualizan la traza 0 (caja) y las trazas 1..n (puntos de cada país)
+botones_grafico_boxplot <- lapply(names(variables_grafico_boxplot), function(v) {
+  d <- datos_por_var_grafico_boxplot[[v]]
+  list(
+    method = "update",
+    args = list(
+      list(
+        y         = c(list(I(d$caja$y)),         lapply(d$paises, \(b) I(b$y))),
+        hovertext = c(list(I(d$caja$hovertext)), lapply(d$paises, \(b) I(b$hovertext)))
+      ),
+      list(
+        `yaxis.title.text` = variables_grafico_boxplot[[v]],
+        `yaxis.tickformat` = formato_eje_grafico_boxplot[[v]]$tickformat,
+        `yaxis.tickprefix` = formato_eje_grafico_boxplot[[v]]$tickprefix,
+        `yaxis.ticksuffix` = formato_eje_grafico_boxplot[[v]]$ticksuffix,
+        `yaxis.autorange`  = TRUE
+      ),
+      as.list(0:length(paises))
+    ),
+    label = labels_botones_grafico_boxplot[[v]]
+  )
+})
+
+# --- 4. Gráfico ----------------------------------------------------
+d_ini <- datos_por_var_grafico_boxplot[[variable_inicial_grafico_boxplot]]
+transparente <- "rgba(0,0,0,0)"
+
+# Traza 0: la caja, sin puntos
+p_grafico_boxplot <- plot_ly() %>%
+  add_trace(
+    type = "box",
+    x = d_ini$caja$x,
+    y = d_ini$caja$y,
+    name = "caja_empresa_pais",
+    showlegend = FALSE,
+    boxpoints = FALSE,
+    fillcolor = toRGB(colores_tipo[["nacional"]], 0.25),
+    line = list(color = colores_tipo[["nacional"]]),
+    hoverinfo = "skip"
+  )
+
+# Trazas 1..n: solo los puntos de cada país (caja invisible)
+for (i in seq_along(paises)) {
+  p_grafico_boxplot <- p_grafico_boxplot %>%
+    add_trace(
+      type = "box",
+      x = d_ini$paises[[i]]$x,
+      y = d_ini$paises[[i]]$y,
+      name = paises[i],
+      boxpoints = "all",
+      jitter = 0.5,
+      pointpos = 0,
+      fillcolor = transparente,
+      line = list(color = transparente),
+      marker = list(size = 6, opacity = 0.7, color = colores_paises[[paises[i]]]),
+      hoveron = "points",
+      hoverinfo = "text",
+      hovertext = d_ini$paises[[i]]$hovertext
+    )
+}
+
+p_grafico_boxplot <- p_grafico_boxplot %>%
+  layout(
+    title = NULL,
+    height = 700,
+    margin = list(t = 90, r = 40),
+    boxmode = "overlay",
+    hovermode = "closest",
+    legend = list(
+      orientation = "v",
+      x = 1.02, xanchor = "left",
+      y = 1,    yanchor = "top",
+      title = list(text = "<b>País</b>")
+    ),
+    xaxis = list(
+      title = NULL,
+      categoryorder = "array",
+      categoryarray = sort(unique(tabla_grafico_boxplot$empresa_pais))
+    ),
+    yaxis = list(
+      title = variables_condiciones[[variable_inicial_condiciones_boxplot]],
+      tickformat = formato_eje_grafico_boxplot[[variable_inicial_grafico_boxplot]]$tickformat,
+      tickprefix = formato_eje_grafico_boxplot[[variable_inicial_grafico_boxplot]]$tickprefix,
+      ticksuffix = formato_eje_grafico_boxplot[[variable_inicial_grafico_boxplot]]$ticksuffix,
+      autorange = TRUE
+    ),
+    updatemenus = list(
+      list(
+        type = "buttons", direction = "right",
+        x = 0, y = 1.15, xanchor = "left",
+        buttons = botones_grafico_boxplot
+      )
+    )
+  ) %>%
+  config(responsive = TRUE)
+
+p_grafico_boxplot <- p_grafico_boxplot %>%
+  htmlwidgets::onRender(
+    "function(el) {
+      el.style.height = '1200px';
+      if (el.parentElement) { el.parentElement.style.height = '700px'; }
+    }"
+  )
+
+htmltools::div(
+  class = "card",
+  htmltools::div(class = "card-title",
+                 "Accionistas por país de las empresas"),
+  htmltools::div(
+    id = "accionistas_empresas_paises_boxplot",
+    style = "position:relative;",
+    p_grafico_boxplot
+  )
+)
+
+```
+
+Ahora saco diagramas de barras agregados. El primero por el país del accionista.
+
+```{r}
+# -----------------------------------------------------------
+# 1. Preparación de los datos
+# -----------------------------------------------------------
+variable_trazas <- "accionista_pais"
+agrupacion <- "empresa_pais"
+
+tabla_datos_grafico <- tabla_accionistas_extractive |>
+  group_by(!!sym(agrupacion), !!sym(variable_trazas)) |>
+  summarise(
+    total = n(),
+    value = sum(value, na.rm = TRUE),
+    .groups = "drop"
+  ) |>
+  complete(
+    !!sym(agrupacion), !!sym(variable_trazas),
+    fill = list(total = 0, value = 0)
+  ) |>
+  group_by(!!sym(agrupacion)) |>
+  mutate(
+    per_total = round(total/sum(total),8),
+    per_value = round(value/sum(value),8)
+  ) |>
+  ungroup()
+
+valores_trazas <- as.character(sort(unique(tabla_datos_grafico[[variable_trazas]])))
+
+# Títulos del eje Y y etiquetas de los botones
+variables_grafico <- c(
+  per_total       = "Porcentaje de accionistas",
+  per_value       = "Porcentaje del valor invertido"
+)
+
+labels_botones_grafico <- c(
+  per_total       = "% Total",
+  per_value       = "% Valor"
+)
+
+barmode_grafico <- c(
+  per_total = "stack",
+  per_value = "stack"
+)
+
+formato_eje_grafico <- list(
+  per_total = list(
+    tickformat = ".0%", tickprefix = "", ticksuffix = "",
+    fmt = scales::label_percent(accuracy = 0.1)
+  ),
+  per_value = list(
+    tickformat = ".0%", tickprefix = "", ticksuffix = "",
+    fmt = scales::label_percent(accuracy = 0.1)
+  )
+)
+
+colores_grafico <- setNames(
+  hcl.colors(length(valores_trazas), palette = "Dark 3"),
+  valores_trazas
+)
+
+construir_datos_grafico <- function(var_col) {
+  var_label <- variables_grafico[[var_col]]
+  fmt <- formato_eje_grafico[[var_col]]$fmt
+  
+  datos_trazas <- lapply(valores_trazas, function(traza){
+    d <- tabla_datos_grafico |> filter(!!sym(variable_trazas) == traza)
+    list(
+      x = as.character(d[[agrupacion]]),
+      y = d[[var_col]],
+      hovertext = paste0(
+        "<b>: ",d[[agrupacion]],"</b><br>",
+        traza,": ",fmt(d[[var_col]])
+      )
+    )
+  })
+  names(datos_trazas) <- valores_trazas
+  datos_trazas
+}
+
+datos_por_var_grafico <- lapply(names(variables_grafico), construir_datos_grafico)
+names(datos_por_var_grafico) <- names(variables_grafico)
+
+
+# -----------------------------------------------------------
+# 2. Gráfico base — una traza por tercil, agrupadas por país
+# -----------------------------------------------------------
+
+var_inicial_grafico <- "per_total"
+id_grafico   <- paste0("grafico_extractivas", variable_trazas)
+
+p_grafico <- plot_ly()
+
+for(traza in valores_trazas){
+  d <- datos_por_var_grafico[[var_inicial_grafico]][[traza]]
+  p_grafico <- p_grafico |>
+    add_trace(
+      type = "bar",
+      x = d$x,
+      y = d$y,
+      hovertext = d$hovertext,
+      hoverinfo = "text",
+      name = tools::toTitleCase(traza),
+      marker = list(color = colores_grafico[[traza]]),
+      visible = TRUE
+    )
+}
+
+
+num_trazas_grafico <- length(valores_trazas)
+idx_trazas_grafico <- 0:(num_trazas_grafico - 1)
+
+# -----------------------------------------------------------
+# 3. Botones de variable
+# -----------------------------------------------------------
+
+botones_variables_grafico <- lapply(names(variables_grafico), function(v) {
+  list(
+    method = "update",
+    args = list(
+      list(
+        y         = lapply(valores_trazas, function(t) I(unname(datos_por_var_grafico[[v]][[t]]$y))),
+        hovertext = lapply(valores_trazas, function(t) I(unname(datos_por_var_grafico[[v]][[t]]$hovertext)))
+      ),
+      list(
+        barmode             = unname(barmode_grafico[[v]]),
+        `yaxis.title.text`  = unname(variables_grafico[[v]]),
+        `yaxis.tickformat`  = formato_eje_grafico[[v]]$tickformat,
+        `yaxis.tickprefix`  = formato_eje_grafico[[v]]$tickprefix,
+        `yaxis.autorange`   = TRUE
+      ),
+      as.list(idx_trazas_grafico)
+    ),
+    label = unname(labels_botones_grafico[[v]])
+  )
+})  
+  
+
+# -----------------------------------------------------------
+# 4. Layout
+# -----------------------------------------------------------
+
+p_grafico <- p_grafico %>% layout(
+  height = 550,
+  barmode = unname(barmode_grafico[[var_inicial_grafico]]),
+  margin = list(t = 90, r = 40),
+  xaxis = list(title = NULL),
+  yaxis = list(
+    title = variables_grafico[[var_inicial_grafico]],
+    tickformat = formato_eje_grafico[[var_inicial_grafico]]$tickformat,
+    tickprefix = formato_eje_grafico[[var_inicial_grafico]]$tickprefix,
+    autorange = TRUE
+  ),
+  updatemenus = list(
+    list(
+      type = "buttons", direction = "right",
+      x = 0, y = 1.15, xanchor = "left",
+      buttons = botones_variables_grafico
+    )
+  )
+) %>%
+  config(responsive = TRUE)
+
+p_grafico <- p_grafico %>%
+  htmlwidgets::onRender(
+    "function(el) {
+      el.style.height = '550px';
+      if (el.parentElement) { el.parentElement.style.height = '550px'; }
+    }"
+  )
+
+htmltools::div(
+  class = "card",
+  htmltools::div(class = "card-title", paste0("Gráfico accionistas principales por ",variable_trazas)),
+  htmltools::div(
+    id = id_grafico,
+    style = "position:relative;",
+    p_grafico
+  )
+)
+```
+
+Ahora por sector del accionista.
+
+```{r}
+# -----------------------------------------------------------
+# 1. Preparación de los datos
+# -----------------------------------------------------------
+variable_trazas <- "accionista_sector"
+agrupacion <- "empresa_pais"
+
+tabla_datos_grafico <- tabla_accionistas_extractive |>
+  group_by(!!sym(agrupacion), !!sym(variable_trazas)) |>
+  summarise(
+    total = n(),
+    value = sum(value, na.rm = TRUE),
+    .groups = "drop"
+  ) |>
+  complete(
+    !!sym(agrupacion), !!sym(variable_trazas),
+    fill = list(total = 0, value = 0)
+  ) |>
+  group_by(!!sym(agrupacion)) |>
+  mutate(
+    per_total = round(total/sum(total),8),
+    per_value = round(value/sum(value),8)
+  ) |>
+  ungroup() 
+
+valores_trazas <- as.character(sort(unique(tabla_datos_grafico[[variable_trazas]])))
+
+# Títulos del eje Y y etiquetas de los botones
+variables_grafico <- c(
+  per_total       = "Porcentaje de accionistas",
+  per_value       = "Porcentaje del valor invertido"
+)
+
+labels_botones_grafico <- c(
+  per_total       = "% Total",
+  per_value       = "% Valor"
+)
+
+barmode_grafico <- c(
+  per_total = "stack",
+  per_value = "stack"
+)
+
+formato_eje_grafico <- list(
+  per_total = list(
+    tickformat = ".0%", tickprefix = "", ticksuffix = "",
+    fmt = scales::label_percent(accuracy = 0.1)
+  ),
+  per_value = list(
+    tickformat = ".0%", tickprefix = "", ticksuffix = "",
+    fmt = scales::label_percent(accuracy = 0.1)
+  )
+)
+
+colores_grafico <- setNames(
+  hcl.colors(length(valores_trazas), palette = "Dark 3"),
+  valores_trazas
+)
+
+construir_datos_grafico <- function(var_col) {
+  var_label <- variables_grafico[[var_col]]
+  fmt <- formato_eje_grafico[[var_col]]$fmt
+  
+  datos_trazas <- lapply(valores_trazas, function(traza){
+    d <- tabla_datos_grafico |> filter(!!sym(variable_trazas) == traza)
+    list(
+      x = as.character(d[[agrupacion]]),
+      y = d[[var_col]],
+      hovertext = paste0(
+        "<b>: ",d[[agrupacion]],"</b><br>",
+        traza,": ",fmt(d[[var_col]])
+      )
+    )
+  })
+  names(datos_trazas) <- valores_trazas
+  datos_trazas
+}
+
+datos_por_var_grafico <- lapply(names(variables_grafico), construir_datos_grafico)
+names(datos_por_var_grafico) <- names(variables_grafico)
+
+
+# -----------------------------------------------------------
+# 2. Gráfico base — una traza por tercil, agrupadas por país
+# -----------------------------------------------------------
+
+var_inicial_grafico <- "per_total"
+id_grafico   <- paste0("grafico_extractivas", variable_trazas)
+
+p_grafico <- plot_ly()
+
+for(traza in valores_trazas){
+  d <- datos_por_var_grafico[[var_inicial_grafico]][[traza]]
+  p_grafico <- p_grafico |>
+    add_trace(
+      type = "bar",
+      x = d$x,
+      y = d$y,
+      hovertext = d$hovertext,
+      hoverinfo = "text",
+      name = tools::toTitleCase(traza),
+      marker = list(color = colores_grafico[[traza]]),
+      visible = TRUE
+    )
+}
+
+
+num_trazas_grafico <- length(valores_trazas)
+idx_trazas_grafico <- 0:(num_trazas_grafico - 1)
+
+# -----------------------------------------------------------
+# 3. Botones de variable
+# -----------------------------------------------------------
+
+botones_variables_grafico <- lapply(names(variables_grafico), function(v) {
+  list(
+    method = "update",
+    args = list(
+      list(
+        y         = lapply(valores_trazas, function(t) I(unname(datos_por_var_grafico[[v]][[t]]$y))),
+        hovertext = lapply(valores_trazas, function(t) I(unname(datos_por_var_grafico[[v]][[t]]$hovertext)))
+      ),
+      list(
+        barmode             = unname(barmode_grafico[[v]]),
+        `yaxis.title.text`  = unname(variables_grafico[[v]]),
+        `yaxis.tickformat`  = formato_eje_grafico[[v]]$tickformat,
+        `yaxis.tickprefix`  = formato_eje_grafico[[v]]$tickprefix,
+        `yaxis.autorange`   = TRUE
+      ),
+      as.list(idx_trazas_grafico)
+    ),
+    label = unname(labels_botones_grafico[[v]])
+  )
+})  
+  
+
+# -----------------------------------------------------------
+# 4. Layout
+# -----------------------------------------------------------
+
+p_grafico <- p_grafico %>% layout(
+  height = 550,
+  barmode = unname(barmode_grafico[[var_inicial_grafico]]),
+  margin = list(t = 90, r = 40),
+  xaxis = list(title = NULL),
+  yaxis = list(
+    title = variables_grafico[[var_inicial_grafico]],
+    tickformat = formato_eje_grafico[[var_inicial_grafico]]$tickformat,
+    tickprefix = formato_eje_grafico[[var_inicial_grafico]]$tickprefix,
+    autorange = TRUE
+  ),
+  updatemenus = list(
+    list(
+      type = "buttons", direction = "right",
+      x = 0, y = 1.15, xanchor = "left",
+      buttons = botones_variables_grafico
+    )
+  )
+) %>%
+  config(responsive = TRUE)
+
+p_grafico <- p_grafico %>%
+  htmlwidgets::onRender(
+    "function(el) {
+      el.style.height = '550px';
+      if (el.parentElement) { el.parentElement.style.height = '550px'; }
+    }"
+  )
+
+htmltools::div(
+  class = "card",
+  htmltools::div(class = "card-title", paste0("Gráfico accionistas principales por ",variable_trazas)),
+  htmltools::div(
+    id = id_grafico,
+    style = "position:relative;",
+    p_grafico
+  )
+)
+```
+
+
+Ahora por tipo de accionista.
+
+```{r}
+# -----------------------------------------------------------
+# 1. Preparación de los datos
+# -----------------------------------------------------------
+variable_trazas <- "tipo_persona"
+agrupacion <- "empresa_pais"
+
+tabla_datos_grafico <- tabla_accionistas_extractive |>
+  group_by(!!sym(agrupacion), !!sym(variable_trazas)) |>
+  summarise(
+    total = n(),
+    value = sum(value, na.rm = TRUE),
+    .groups = "drop"
+  ) |>
+  complete(
+    !!sym(agrupacion), !!sym(variable_trazas),
+    fill = list(total = 0, value = 0)
+  ) |>
+  group_by(!!sym(agrupacion)) |>
+  mutate(
+    per_total = round(total/sum(total),8),
+    per_value = round(value/sum(value),8)
+  ) |>
+  ungroup() 
+
+valores_trazas <- as.character(sort(unique(tabla_datos_grafico[[variable_trazas]])))
+
+# Títulos del eje Y y etiquetas de los botones
+variables_grafico <- c(
+  per_total       = "Porcentaje de accionistas",
+  per_value       = "Porcentaje del valor invertido"
+)
+
+labels_botones_grafico <- c(
+  per_total       = "% Total",
+  per_value       = "% Valor"
+)
+
+barmode_grafico <- c(
+  per_total = "stack",
+  per_value = "stack"
+)
+
+formato_eje_grafico <- list(
+  per_total = list(
+    tickformat = ".0%", tickprefix = "", ticksuffix = "",
+    fmt = scales::label_percent(accuracy = 0.1)
+  ),
+  per_value = list(
+    tickformat = ".0%", tickprefix = "", ticksuffix = "",
+    fmt = scales::label_percent(accuracy = 0.1)
+  )
+)
+
+colores_grafico <- setNames(
+  hcl.colors(length(valores_trazas), palette = "Dark 3"),
+  valores_trazas
+)
+
+construir_datos_grafico <- function(var_col) {
+  var_label <- variables_grafico[[var_col]]
+  fmt <- formato_eje_grafico[[var_col]]$fmt
+  
+  datos_trazas <- lapply(valores_trazas, function(traza){
+    d <- tabla_datos_grafico |> filter(!!sym(variable_trazas) == traza)
+    list(
+      x = as.character(d[[agrupacion]]),
+      y = d[[var_col]],
+      hovertext = paste0(
+        "<b>: ",d[[agrupacion]],"</b><br>",
+        traza,": ",fmt(d[[var_col]])
+      )
+    )
+  })
+  names(datos_trazas) <- valores_trazas
+  datos_trazas
+}
+
+datos_por_var_grafico <- lapply(names(variables_grafico), construir_datos_grafico)
+names(datos_por_var_grafico) <- names(variables_grafico)
+
+
+# -----------------------------------------------------------
+# 2. Gráfico base — una traza por tercil, agrupadas por país
+# -----------------------------------------------------------
+
+var_inicial_grafico <- "per_total"
+id_grafico   <- paste0("grafico_extractivas", variable_trazas)
+
+p_grafico <- plot_ly()
+
+for(traza in valores_trazas){
+  d <- datos_por_var_grafico[[var_inicial_grafico]][[traza]]
+  p_grafico <- p_grafico |>
+    add_trace(
+      type = "bar",
+      x = d$x,
+      y = d$y,
+      hovertext = d$hovertext,
+      hoverinfo = "text",
+      name = tools::toTitleCase(traza),
+      marker = list(color = colores_grafico[[traza]]),
+      visible = TRUE
+    )
+}
+
+
+num_trazas_grafico <- length(valores_trazas)
+idx_trazas_grafico <- 0:(num_trazas_grafico - 1)
+
+# -----------------------------------------------------------
+# 3. Botones de variable
+# -----------------------------------------------------------
+
+botones_variables_grafico <- lapply(names(variables_grafico), function(v) {
+  list(
+    method = "update",
+    args = list(
+      list(
+        y         = lapply(valores_trazas, function(t) I(unname(datos_por_var_grafico[[v]][[t]]$y))),
+        hovertext = lapply(valores_trazas, function(t) I(unname(datos_por_var_grafico[[v]][[t]]$hovertext)))
+      ),
+      list(
+        barmode             = unname(barmode_grafico[[v]]),
+        `yaxis.title.text`  = unname(variables_grafico[[v]]),
+        `yaxis.tickformat`  = formato_eje_grafico[[v]]$tickformat,
+        `yaxis.tickprefix`  = formato_eje_grafico[[v]]$tickprefix,
+        `yaxis.autorange`   = TRUE
+      ),
+      as.list(idx_trazas_grafico)
+    ),
+    label = unname(labels_botones_grafico[[v]])
+  )
+})  
+  
+
+# -----------------------------------------------------------
+# 4. Layout
+# -----------------------------------------------------------
+
+p_grafico <- p_grafico %>% layout(
+  height = 550,
+  barmode = unname(barmode_grafico[[var_inicial_grafico]]),
+  margin = list(t = 90, r = 40),
+  xaxis = list(title = NULL),
+  yaxis = list(
+    title = variables_grafico[[var_inicial_grafico]],
+    tickformat = formato_eje_grafico[[var_inicial_grafico]]$tickformat,
+    tickprefix = formato_eje_grafico[[var_inicial_grafico]]$tickprefix,
+    autorange = TRUE
+  ),
+  updatemenus = list(
+    list(
+      type = "buttons", direction = "right",
+      x = 0, y = 1.15, xanchor = "left",
+      buttons = botones_variables_grafico
+    )
+  )
+) %>%
+  config(responsive = TRUE)
+
+p_grafico <- p_grafico %>%
+  htmlwidgets::onRender(
+    "function(el) {
+      el.style.height = '550px';
+      if (el.parentElement) { el.parentElement.style.height = '550px'; }
+    }"
+  )
+
+htmltools::div(
+  class = "card",
+  htmltools::div(class = "card-title", paste0("Gráfico accionistas principales por ",variable_trazas)),
+  htmltools::div(
+    id = id_grafico,
+    style = "position:relative;",
+    p_grafico
+  )
+)
+```
+
+## 2.2 Análisis topológico de los accionistas.
+
+### 2.2.1 Accionistas más importantes - centralidad page-rank.
+
+En este apartado estudiaremos topológicamente a los accionistas de la red. Para ello hemos añadido la matriz última del principal propietario de los accionistas identificados en la base de datos. Los datos para realizar esta amplificación de la red los hemos recabado con ayuda de la IA (Claude).
+
+Es importante tener en cuenta que esta ampliación ha complejizado bastante los caminos en la red. Esto nos permite usar parámetros de centralidad como page rank con más sentido que antes, puesto que muchos de los accionistas inicialmente identificados en la base de datos tienen una matriz última común.
+
+A continuación presentamos una tabla con los nodos más centrales de la red ampliada conformada por las empresas del sector, sus accionistas directos y sus matrices últimas.
+
+```{r}
+tabla_reactable <- tabla_page_rank_accionistas_extractive_total
+id_tabla <- "tabla_page_rank_accionistas_extractive_total"
+
+htmltools::div(
+  class = "card",
+  htmltools::div(class = "card-title", ""),
+  reactable(
+    tabla_reactable,
+    elementId = id_tabla,
+    columns = rlang::list2(
+      accionista = colDef(
+        name = "Accionista",
+        filterable = TRUE
+      ),
+      page_rank = colDef(
+        name = "Page-Rank",
+        filterable = TRUE
+      ),
+      accionista_pais = colDef(
+        name = "Accionista país",
+        filterable = TRUE
+      ),
+      empresas_total = colDef(
+        name = "# Empresas extractivas conectadas",
+        filterable = TRUE
+      ),
+      empresas = colDef(
+        name = "Empresas extractivas",
+        filterable = TRUE,
+        minWidth = 300,                      # ancho mínimo en px (por defecto es 100)
+        style = list(fontSize = "11px") 
+      )
+    )
+  )  
+)
+
+```
+
+En la siguiente imagen podemos visualizar la red. El tamaño de los nodos es proporcional a su centralidad page-rank.
+
+```{=html}
+<div style="text-align:center; margin: 2rem 0;">
+  <img src="./page_rank_accionistas_extractive_total.png" alt="Accionistas de empresas extractivas" style="max-width:100%; border-radius:8px;">
+</div>
+```
+
+### 2.2.2 Accionistas directos con más inversiones - accionistas por degree.
+
+El parámetro de centralidad page-rank es útil para buscar las matrices últimas accionariales más importantes de las empresas. Sin embargo, para sondear la importancia de los accionistas directamente identificados en la base, esta variable no nos sirve, dado que se reparte homogeneamente en los accionistas conectados con las empresas con caminos de longitud 1.
+
+Si queremos examinar cuáles son los accionistas identificados en la base de datos que tienen más inversiones en las empresas extractivas tenemos que usar otra medida de centralidad, el grado. Este es el número de conexiones salientes de un nodo en una red. En la siguiente tabla sintetizamos los accionistas de la base de datos seǵun este parámetro.
+
+```{r}
+tabla_reactable <- tabla_degree_accionistas_extractive_nivel_1
+id_tabla <- "tabla_degree_accionistas_extractive_nivel_1"
+
+htmltools::div(
+  class = "card",
+  htmltools::div(class = "card-title", ""),
+  reactable(
+    tabla_reactable,
+    elementId = id_tabla,
+    columns = rlang::list2(
+      accionista = colDef(
+        name = "Accionista",
+        filterable = TRUE
+      ),
+      accionista_pais = colDef(
+        name = "Accionista país",
+        filterable = TRUE
+      ),
+      degree = colDef(
+        name = "Grado",
+        filterable = TRUE
+      ),
+      sum_value = colDef(
+        name = "Valor sumado",
+        filterable = TRUE
+      ),
+      empresas = colDef(
+        name = "Empresas extractivas",
+        filterable = TRUE,
+        minWidth = 300,                      # ancho mínimo en px (por defecto es 100)
+        style = list(fontSize = "11px") 
+      )
+    )
+  )  
+)
+
+```
+
+Fijémonos en que dos filiales del inversor `r "Dimensional Fund Advisors"` aparece en las dos primeras filas de la tabla. Sin embargo, en la tabla de centralidad page-rank, este accionista no está entre los más importantes.
+
+### 2.2.3 Empresas que ejercen de accionistas - centralidad betweenness
+
+En la red que hemos construido existen empresas que ejercen de accionistas de otras empresas. Podemos tratar de divisar la importancia de estas empresas en el entramado haciendo uso de la centralidad betweenness. Este parámetro mide la importancia de intermediación de los nodos, la presencia de los nodos en los caminos más cortos existentes en la red. Un nodo con esta centralidad alta tiene más importancia a la hora de conectar las diferentes partes de la red que un nodo con centralidad más baja.
+
+En la siguiente tabla mostramos los nodos de la red ordenados por su centralidad betweenness. Fijémonos en que las primeras filas están ocupadas por empresas que a su vez ejercen de accionistas en otras empresas.
+
+```{r}
+tabla_reactable <- tabla_betweenness_accionistas_extractive_total
+id_tabla <- "tabla_betweenness_accionistas_extractive_total"
+
+htmltools::div(
+  class = "card",
+  htmltools::div(class = "card-title", ""),
+  reactable(
+    tabla_reactable,
+    elementId = id_tabla,
+    columns = rlang::list2(
+      accionista = colDef(
+        name = "Accionista",
+        filterable = TRUE
+      ),
+      betweenness = colDef(
+        name = "Grado",
+        filterable = TRUE
+      ),
+      empresa_principal = colDef(
+        name = "Es empresa principal",
+        filterable = TRUE
+      ),
+      accionista_pais = colDef(
+        name = "Accionista país",
+        filterable = TRUE
+      ),
+      empresas = colDef(
+        name = "Empresas extractivas",
+        filterable = TRUE,
+        minWidth = 300,                      # ancho mínimo en px (por defecto es 100)
+        style = list(fontSize = "11px") 
+      )
+    )
+  )  
+)
+
+```
+
+
+
+
+
+
+
+

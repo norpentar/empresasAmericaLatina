@@ -1,0 +1,483 @@
+---
+title: "Paper 2. Monopoly Capital LATAM."
+output: html_document
+date: "2026-11-28"
+---
+
+
+```{r setup, include=FALSE}
+knitr::opts_chunk$set(echo = FALSE, include = TRUE, cache = FALSE, results = 'asis', warning = FALSE)
+
+library(dplyr)
+#library(neo4r)
+library(visNetwork)
+library(bolt4jr)
+library(reticulate)
+library(readxl)
+library(purrr)
+library(grid)
+library(gridExtra)
+library(kableExtra)
+library(patchwork)
+library(ggplot2)
+library(dplyr)
+library(reactable)
+library(stringr)
+library(htmltools)
+library(reactablefmtr)
+library(ggiraph)
+library(purrr)
+library(giscoR)
+library(scales)
+library(qs2)
+library(tidyr)
+library(plotly)
+library(jsonlite)
+library(igraph)
+library(visNetwork)
+library(randomcoloR)
+library(forcats)
+
+
+use_virtualenv("~/.venvs/neo4j_env", required = TRUE)
+user_neo4j <- "neo4j"
+password_neo4j <- "72746489L"
+
+source(here::here("scripts", "auxiliares_datosWeb.R"))
+source(here::here("scripts", "auxiliares.R"))
+```
+
+
+```{css estilo-general, echo=FALSE}
+/* ============================================================
+   ESTILO VISUAL — paleta y tipografía editorial de datos
+   Todo lo que hay que tocar para cambiar el "look" vive aquí.
+   ============================================================ */
+
+@import url('https://fonts.googleapis.com/css2?family=Newsreader:ital,wght@0,400;0,600;1,400&family=Inter:wght@400;500;600&display=swap');
+
+:root {
+  --canvas: #f5f4ed;   /* fondo de página, papel cálido en vez de blanco puro */
+  --white:  #ffffff;   /* fondo de tarjetas */
+  --ink:    #1B365D;   /* texto principal / títulos */
+  --ink2:   #3a5278;   /* texto secundario, párrafos de sección */
+  --muted:  #7a8898;   /* metadatos, leyendas, etiquetas de columnas */
+  --accent: #B85C38;   /* color de acento: kickers, bordes de "insight", detalles */
+  --border: #dddbd2;
+  --shadow: 0 1px 6px rgba(27,54,93,.08);
+  --font-s: 'Newsreader', Georgia, serif;   /* titulares */
+  --font-b: 'Inter', system-ui, sans-serif; /* cuerpo de texto */
+  --max: 1080px;
+}
+
+/* ── Reset básico y fondo general ─────────────────────────── */
+* , *::before, *::after { box-sizing: border-box; }
+html { scroll-behavior: smooth; }
+body {
+  font-family: var(--font-b);
+  background: var(--canvas);
+  color: var(--ink2);
+  font-size: 17.5px;
+  line-height: 1.7;
+  max-width: var(--max);
+  margin: 0 auto;
+  padding: 0 32px 80px;
+}
+
+/* ── Bloque de título que genera rmarkdown (YAML) ─────────── */
+h1.title {
+  font-family: var(--font-s);
+  font-size: clamp(2rem, 4vw, 3rem);
+  font-weight: 600;
+  color: var(--ink);
+  line-height: 1.15;
+  margin: 70px 0 6px;
+}
+h4.author, h4.date {
+  font-family: var(--font-b);
+  font-weight: 500;
+  font-size: 0.85rem;
+  text-transform: uppercase;
+  letter-spacing: .06em;
+  color: var(--muted);
+  margin: 0 0 4px;
+}
+
+/* ── Encabezados de sección (#, ##) ───────────────────────── */
+h1:not(.title) {
+  font-family: var(--font-s);
+  font-size: clamp(1.6rem, 3vw, 2.2rem);
+  font-weight: 600;
+  color: var(--ink);
+  margin: 0 0 12px;
+  line-height: 1.2;
+}
+h2, h3 {
+  font-family: var(--font-s);
+  font-weight: 600;
+  color: var(--ink);
+  margin: 32px 0 10px;
+}
+p { margin: 0 0 16px; }
+
+/* Etiqueta tipo "01 — Los grupos" que va encima de cada título de sección.
+   Se coloca manualmente con un div.section-label antes del encabezado. */
+.section-label {
+  font-family: var(--font-b);
+  font-size: 0.75rem;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: .12em;
+  color: var(--accent);
+  margin: 56px 0 10px;
+}
+
+/* ── Secciones: separador visual entre bloques temáticos ──── */
+.section {
+  border-top: 1px solid var(--border);
+  padding-top: 40px;
+  margin-top: 40px;
+}
+.section:first-of-type { border-top: none; margin-top: 0; }
+
+/* ── Tarjetas: envuelven cada tabla / gráfico interactivo ─── */
+.card {
+  background: var(--white);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  padding: 24px 26px 18px;
+  box-shadow: var(--shadow);
+  margin: 20px 0 28px;
+}
+.card-title {
+  font-size: 0.8rem;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: .08em;
+  color: var(--muted);
+  margin-bottom: 14px;
+}
+.card-note {
+  font-size: 0.82rem;
+  color: var(--muted);
+  margin: -6px 0 16px;
+  line-height: 1.55;
+}
+
+/* ── Caja de "insight" / nota metodológica destacada ──────── */
+.insight {
+  background: #fdf8f2;
+  border-left: 4px solid var(--accent);
+  border-radius: 0 8px 8px 0;
+  padding: 16px 20px;
+  font-size: 0.92rem;
+  line-height: 1.65;
+  color: var(--ink2);
+  margin: 16px 0;
+}
+.insight strong { color: var(--ink); }
+
+/* ── reactable: estilo unificado para TODAS las tablas del documento,
+      incluidas las anidadas dentro de `details` (drill-down) ───── */
+.reactable {
+  font-family: var(--font-b);
+  font-size: 0.88rem;
+}
+.reactable .rt-th {
+  font-family: var(--font-b);
+  font-size: 0.76rem;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: .04em;
+  color: var(--muted);
+  background: var(--canvas);
+  border-color: var(--border) !important;
+}
+.reactable .rt-td { border-color: var(--border) !important; }
+.reactable .rt-tr:hover .rt-td { background: rgba(27,54,93,0.035); }
+
+.reactable table.girafe_svg,
+.reactable .plotly { font-family: var(--font-b) !important; }
+
+/* ── Controles: botones toggle y cajas de selección ───────── */
+.toggle-btn {
+  font-family: var(--font-b);
+  font-size: 0.82rem; font-weight: 500;
+  padding: 6px 14px;
+  border: 1px solid var(--border); border-radius: 20px;
+  background: var(--white); color: var(--ink2); cursor: pointer;
+  transition: all .15s;
+}
+.toggle-btn:hover { border-color: var(--ink2); color: var(--ink); }
+.toggle-btn.active { background: var(--ink); color: var(--white); border-color: var(--ink); }
+
+.select-box {
+  font-family: var(--font-b);
+  font-size: 0.85rem; padding: 7px 12px;
+  border: 1px solid var(--border); border-radius: 6px;
+  background: var(--white); color: var(--ink); cursor: pointer;
+  min-width: 200px;
+}
+/* ── Controles compactos: mapa de terciles en una sola línea ─── */
+#mapa-terciles-controles {
+  flex-wrap: nowrap;
+  gap: 10px;
+  overflow-x: auto;
+}
+#mapa-terciles-controles #mapa-botones-var-terciles {
+  flex-wrap: nowrap;
+  gap: 6px;
+}
+#mapa-terciles-controles .toggle-btn {
+  font-size: 0.72rem;
+  padding: 5px 10px;
+  white-space: nowrap;
+}
+#mapa-terciles-controles .select-box {
+  font-size: 0.75rem;
+  padding: 5px 8px;
+  min-width: 0;
+  width: auto;
+}
+
+@media (max-width: 900px) {
+  #mapa-terciles-controles {
+    flex-wrap: wrap;
+    overflow-x: visible;
+  }
+}
+
+/* Para la tabla de contenidos ----------- */
+
+/* Corrige el tamaño de letra que encoge el tema cosmo (afecta a reactable) */
+html {
+  font-size: 16px !important;
+}
+
+body {
+  max-width: calc(var(--max) + 300px) !important;
+}
+
+div.container-fluid.main-container {
+  max-width: none !important;
+  width: 100% !important;
+  padding: 0 !important;
+}
+.row {
+  margin: 0 !important;
+}
+.row > div.col-xs-12.col-sm-4.col-md-3 {
+  width: 0 !important;
+  padding: 0 !important;
+  margin: 0 !important;
+}
+
+.toc-content.col-xs-12.col-sm-8.col-md-9 {
+  width: 100% !important;
+  max-width: var(--max) !important;
+  margin-left: 300px !important;
+  margin-right: 0 !important;
+  padding-left: 0 !important;
+  padding-right: 0 !important;
+}
+
+/* El TOC ahora sigue al borde izquierdo del body centrado,
+   no al borde de la ventana */
+.tocify {
+  width: 260px !important;
+  left: max(20px, calc((100vw - (var(--max) + 300px)) / 2 + 32px)) !important;
+  margin-left: 0 !important;
+}
+
+@media (max-width: 1400px) {
+  body {
+    max-width: var(--max) !important;
+  }
+  .toc-content.col-xs-12.col-sm-8.col-md-9 {
+    margin-left: 0 !important;
+  }
+  .tocify {
+    position: static !important;
+    width: 100% !important;
+    left: auto !important;
+  }
+}
+
+@media (max-width: 720px) {
+  body { padding: 0 18px 60px; }
+  .card { padding: 18px 16px 14px; }
+}
+
+/* ── Responsive ────────────────────────────────────────────── */
+@media (max-width: 720px) {
+  body { padding: 0 18px 60px; }
+  .card { padding: 18px 16px 14px; }
+}
+```
+
+```{r}
+
+####VARIABLES INICIALES#########
+agrupacion <- "empresa_sector"
+##umbrales
+outstanding_min <- 0
+sectores_min <-0
+
+sectores_bruto <- c(
+  "Mining", "Traditional Energy (Non-renewable Energy)", "Construction", "Real Estate", "Retail and Commerce", "Transport and Logistics", "Utilities", "Investment Companies", "Banking", "Corporate Financial Service Industry", "Trusts and Funds", "Insurance", "Fishing & Farming", "Forestry", "Food", "Beverages", "Manufacturing", "Biotechnology", "Electronics", "Machinery Manufacturing", "Chemicals", "Business Support", "Media", "Telecommunication", "Leisure", "Healthcare", "Others", "Renewable Energy"
+)
+sectores <- c(
+  "Extractive Industries", "Construction", "Real Estate", "Retail and Commerce", "Transport and Logistics", "Utilities", "Investment Companies", "Banking", "Corporate Financial Service Industry", "Trusts and Funds", "Insurance", "Fishing & Farming", "Forestry", "Food", "Beverages", "Manufacturing", "Biotechnology", "Electronics", "Machinery Manufacturing", "Chemicals", "Business Support", "Media", "Telecommunication", "Leisure", "Healthcare", "Others", "Renewable Energy"
+)
+
+colores_agrupaciones <- if(agrupacion == "condiciones"){
+  colores_condiciones_empresas
+} else{
+  colores_industria_2
+}
+
+
+############CARGO TABLAS GENERALES##########################
+
+tabla_accionistas <- qs_read(here::here("export","tablas","generales","tabla_accionistas.qs2"))
+paraisos_fiscales <- cthi_2026 |> filter(rank <= 15) |> pull(country)
+
+tabla_info_accionistas <- read_excel(
+  here::here("tablas_input", "auxiliares", "tabla_info_accionistas.xlsx")
+  ) %>% 
+  select(investor_name, ownership_structure, ownership_specific, ownership_family, ownership_multifamily,
+                                   principal_activity, finance, country, region
+                                   ) %>%
+  mutate(investor_name = parseaNombres(investor_name))
+
+tabla_accionistas_principales <- tabla_accionistas |>
+  inner_join(tabla_info_accionistas, by = join_by(accionista == investor_name), relationship = "many-to-many")
+
+tabla_subsidiarias <- qs_read(here::here("export", "tablas", "generales", "tabla_subsidiarias.qs2"))
+
+#añado los sectores faltantes con la tabla de claude.
+tabla_sub_sector <- read_excel(here::here("tablas_input", "auxiliares", "filiales_con_sector.xlsx")) |>
+  rename(f_sector = filial_sector)
+
+tabla_subsidiarias <- tabla_subsidiarias |>
+  left_join(tabla_sub_sector |> select(filial, f_sector), by = join_by(filial == filial), relationship = "many-to-many") |>
+  mutate(
+    filial_sector = if_else(filial_sector == "NA", f_sector, filial_sector)
+  ) |>
+  select(-f_sector)
+
+tabla_financials_dolares_ajustados <- qs_read(file = here::here("export", "objetos", "tabla_financials_dolares_ajustados.qs2"))
+tabla_financials_dolares <- qs_read(file = here::here("export", "objetos", "tabla_financials_dolares.qs2"))
+tabla_financials_currency <- qs_read(file = here::here("export", "objetos", "tabla_financials_currency.qs2"))
+
+
+############FILTRADO DE TABLAS#####################
+
+
+
+
+####FACTORIZO TABLAS#####
+tabla_accionistas <- tabla_accionistas |>
+  mutate(
+    outstanding = as.numeric(outstanding),
+    value = as.numeric(value),
+    value_ajustado = as.numeric(value_ajustado),
+    empresa_sector = empresa_sector |>
+      fct_collapse(
+        "Extractive Industries" = c("Mining", "Traditional Energy (Non-renewable Energy)")
+        ),
+    accionista_sector = accionista_sector |>
+      fct_collapse(
+        "Extractive Industries" = c("Mining", "Traditional Energy (Non-renewable Energy)")
+        )
+    ) |>
+  mutate(
+    empresa_sector = factor(empresa_sector, levels = sort(unique(empresa_sector))),
+    accionista_sector = factor(accionista_sector, levels = sort(unique(accionista_sector)))
+  )
+
+```
+
+# 1. Exploración de la muestra
+
+Aquí presentamos los datos que han sido analizados a partir de la base empresarial LSEG.
+
+La siguiente tabla resume los tipos de entidades levantados:
+
+```{r}
+tabla_sintesis <- tibble(
+  entidad = c("empresas principales", "accionistas", "subsidiarias"),
+  valor = c(NA, NA, NA)
+  )
+
+tabla_sintesis[tabla_sintesis$entidad == "empresas principales", "valor"] <- length(unique(tabla_accionistas$empresa))
+tabla_sintesis[tabla_sintesis$entidad == "accionistas", "valor"] <- length(setdiff(unique(tabla_accionistas$accionista),unique(tabla_accionistas$empresa)))
+tabla_sintesis[tabla_sintesis$entidad == "subsidiarias", "valor"] <- length(setdiff(unique(tabla_subsidiarias$filial),unique(tabla_accionistas$empresa)))
+
+htmltools::div(
+  class = "card",
+  htmltools::div(class = "card-title", ""),
+  reactable(
+    tabla_sintesis,
+    elementId = "tabla_sintesis_1_widget",
+    columns = rlang::list2(
+      entidad = colDef(
+        name = "Tipo de entidad levantada",
+        filterable = FALSE
+      ),
+      valor = colDef(
+        name = "Cantidad",
+        filterable = FALSE
+      )
+    )
+  )  
+)
+
+
+```
+
+```{=html}
+<div class="insight">
+La tabla muestra tanto los accionistas como las subsidiarias diferentes a las empresas principales. Algunas de estas empresas actúan también como inversores o filiales de las compañías analizadas.
+</div>
+```
+
+Seguimos explorando el rango o amplitud de las variables de las empresas, los inversores y las subsidiarias levantadas. En la siguiente tabla sintentizamos algunas de ellas.
+
+```{r}
+tabla_sintesis <- tibble(
+  variable = c("market cap. de las empresas", "rango de países de los accionistas", "rango de países de las filiales"),
+  valor = c(NA, NA, NA)
+)
+
+fmt_b <- label_number(scale = 1e-3, prefix = "$", suffix = "B", accuracy = 0.1, big.mark = ",")
+
+tabla_sintesis[tabla_sintesis$variable == "market cap. de las empresas", "valor"] <- fmt_b(sum(tabla_financials_dolares_ajustados$valor[(tabla_financials_dolares_ajustados$variable=="market capitalization")&(tabla_financials_dolares_ajustados$anho=="2023")], na.rm = TRUE))
+
+tabla_sintesis[tabla_sintesis$variable == "rango de países de los accionistas", "valor"] <- paste0(sort(unique(tabla_accionistas$accionista_pais)), collapse = ", ")
+
+tabla_sintesis[tabla_sintesis$variable == "rango de países de las filiales", "valor"] <- paste0(sort(unique(tabla_subsidiarias$filial_pais)), collapse = ", ")
+
+htmltools::div(
+  class = "card",
+  htmltools::div(class = "card-title", ""),
+  reactable(
+    tabla_sintesis,
+    elementId = "tabla_sintesis_2_widget",
+    columns = rlang::list2(
+      variable = colDef(
+        name = "Variable",
+        filterable = FALSE
+      ),
+      valor = colDef(
+        name = "Cantidad",
+        filterable = FALSE
+      )
+    )
+  )  
+)
+```
+
+
+
+

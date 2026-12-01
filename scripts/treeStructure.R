@@ -134,6 +134,9 @@ procesaTreeStructure <- function (treeStructure_input, lista_empresas_principale
       empresa_principal$immediate_parent <- treeStructure$immediate_parent[i]
       empresa_principal$ultimate_parent <- treeStructure$ultimate_parent[i]
       
+      #ajusto parámetros si  hace falta
+      empresa_principal$ajustaParametros()
+      
       empresas_niveles_lista[[nivel_iteracion]] <- empresa_principal
       next
     }
@@ -166,6 +169,9 @@ procesaTreeStructure <- function (treeStructure_input, lista_empresas_principale
     empresa_filial$funds_count <- treeStructure$funds_count[i]
     empresa_filial$pe_backed_status <- treeStructure$pe_backed_status[i]
     empresa_filial$industry_reclassified <- reclasificaIndustriaEmpresa(treeStructure$industry[i])
+    
+    #reviso si hay ajustes
+    empresa_filial$ajustaParametros()
     
     ###creo la filial
     filial <- Filial$new(empresa = empresa_filial, ownership_per = treeStructure$ownership_per[i],

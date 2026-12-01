@@ -1,5 +1,5 @@
 empresas <- nodes_grafo_accionistas_ampliado %>% filter(group == "Empresa")
-relaciones_empresas <- edges_grafo_accionistas_ampliado filter((from %in% empresas$id)&(to %in% empresas$id))
+relaciones_empresas <- edges_grafo_accionistas_ampliado %>% filter((from %in% empresas$id)&(to %in% empresas$id))
 
 g <- graph_from_data_frame(edges_grafo_accionistas_ampliado, directed = TRUE, vertices = nodes_grafo_accionistas_ampliado)
 

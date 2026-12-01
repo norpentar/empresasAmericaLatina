@@ -5,6 +5,7 @@
 ##variables auxiliares
 library(readxl)
 
+
 tabla_monedas <- read_excel(here::here("tablas_input", "auxiliares", "plantilla_monedas_rellenado.xlsx"), sheet="tabla_monedas")
 
 
@@ -254,6 +255,16 @@ reconvierteValorInOutArray <- function(currency_in, currency_out, df_valor){
 }
 
 parseaNombres <- function(vector_nombres_in){
+  #nombre de accionistas que corregiremos
+  correcciones_accionistas <- c(
+    "AFP H¿bitat Per¿"                                  = "AFP Hábitat Perú",
+    "BI Asset Management Fondsm¿glerselskab A/S"        = "BI Asset Management Fondsmæglerselskab A/S",
+    "Exploritas Administra¿¿o Financeira Ltda"          = "Exploritas Administração Financeira Ltda",
+    "Garde Asset Management Gest¿o de Recursos Ltda"    = "Garde Asset Management Gestão de Recursos Ltda",
+    "Handelsbanken Kapitalf¿rvaltning AB"               = "Handelsbanken Kapitalförvaltning AB",
+    "Orama Gest¿o De Recursos Ltda"                     = "Orama Gestão De Recursos Ltda",
+    "P&S Verm¿gensberatungs AG Performance & Sicherheit" = "P&S Vermögensberatungs AG Performance & Sicherheit"
+  )
   vector_nombres <- vector_nombres_in
   vector_nombres <- gsub("‘|’|'|-|–", " ", vector_nombres)
   vector_nombres <- gsub(",", "", vector_nombres)
@@ -266,6 +277,7 @@ parseaNombres <- function(vector_nombres_in){
   vector_nombres <- gsub("S\\.?A\\.?C\\.?(?![A-Za-z])", " SAC", vector_nombres, perl = TRUE)
   vector_nombres <- trimws(gsub("\\s+", " ", vector_nombres))
   vector_nombres <- gsub("\\.$", "", vector_nombres)
+  vector_nombres <- coalesce(correcciones_accionistas[vector_nombres], vector_nombres)
   return(vector_nombres)
 }
 

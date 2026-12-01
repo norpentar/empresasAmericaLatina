@@ -340,6 +340,18 @@ Empresa <- R6Class("Empresa",
       }
       return(lista_nodos)
     },
+    ajustaParametros = function(){
+      #empresas cuyo sector modificamos para adecuarlo mejor
+      empresas_ajustes_name <- c("Sociedad Quimica y Minera de Chile SA")
+      empresas_ajustes_sector <- c("Mining")
+      
+      tabla_empresas_ajuste <- tibble(empresa_name = empresas_ajustes_name, industry_reclassified = empresas_ajustes_sector)
+      
+      if(self$name %in% empresas_ajustes_name){
+        self$industry_reclassified = tabla_empresas_ajuste$industry_reclassified[tabla_empresas_ajuste$empresa_name == self$name]
+      }
+      invisible(self)
+    },
     sacaNodosCola = function(){
 
       lista_nodos <- list(self)
@@ -416,7 +428,7 @@ Empresa <- R6Class("Empresa",
         assign(name, accionista, envir = private$.indice_accionistas)  # lo registramos en el índice
       } else{
         msg <- glue::glue("Empresa/aumentaAccionistas, accionista ({name}) ya existe en la lista ({private$.name})")
-        log_error_multi(msg, namespaces = c("global", "objetos"))
+        log_warn_multi(msg, namespaces = c("global", "objetos"))
       }
       
       invisible(self)
@@ -434,7 +446,7 @@ Empresa <- R6Class("Empresa",
         assign(name, filial, envir = private$.indice_filiales)  # lo registramos en el índice
       } else{
         msg <- glue::glue("Empresa/aumentaFiliales, filial ({name}) ya existe en la lista ({private$.name})")
-        log_error_multi(msg, namespaces = c("global", "objetos"))
+        log_warn_multi(msg, namespaces = c("global", "objetos"))
       }
       
       invisible(self)
@@ -604,7 +616,7 @@ Empresa <- R6Class("Empresa",
       if (!is.null(query)){
         use_virtualenv("~/.venvs/neo4j_env", required = TRUE)
         user_neo4j <- "neo4j"
-        password_neo4j <- "norpentar"
+        password_neo4j <- "72746489L"
         query_1 <- query[[1]]
         query_2 <- query[[2]]
         result_query_1 <- run_query("bolt://localhost:7687", user_neo4j, password_neo4j, query_1)
@@ -1564,7 +1576,7 @@ ListaEntidades <- R6Class("ListaEntidades",
         log_debug(msg, namespace = "objetos")
         query_nodos_entidades <- "LOAD CSV WITH HEADERS
         from 'file:///lista_entidades_principales_nodos_entidades.csv' as row
-        merge (e:load {name: row.name})
+        merge (e {name: row.name})
         set
         e.name = row.name,
         e.tag_1 = row.tag_1,
@@ -1653,26 +1665,30 @@ ListaEntidades <- R6Class("ListaEntidades",
                                       r.ownership_per = toFloat(row.ownership_per),
                                       r.relationship_type = row.relationship_type;"
         
-        query_aux_6 <- "match (a)<-[r:accionista]-(n)
+        query_aux_6 <- "match (a)-[r:accionista]->(n)
                         set a:accionista;"
         
-        query_aux_7 <- "match (f)<-[r:filial]-(n)
+        query_aux_7 <- "match (f)-[r:filial]->(n)
                         set f:filial;"
+        query_aux_8 <- "match (e{entidad_principal:'si'})
+                        set e:empresa_principal;"
           
         use_virtualenv("~/.venvs/neo4j_env", required = TRUE)
         user_neo4j <- "neo4j"
-        password_neo4j <- "norpentar"
+        password_neo4j <- "72746489L"
         
         result_query_nodos_entidades <- run_query("bolt://localhost:7687", user_neo4j, password_neo4j, query_nodos_entidades)
-        result_query_aux_1 <- run_query("bolt://localhost:7687", user_neo4j, password_neo4j, query_aux_1)
-        result_query_aux_2 <- run_query("bolt://localhost:7687", user_neo4j, password_neo4j, query_aux_2)
-        result_query_aux_3 <- run_query("bolt://localhost:7687", user_neo4j, password_neo4j, query_aux_3)
-        result_query_aux_4 <- run_query("bolt://localhost:7687", user_neo4j, password_neo4j, query_aux_4)
-        result_query_aux_5 <- run_query("bolt://localhost:7687", user_neo4j, password_neo4j, query_aux_5)
+        #result_query_aux_1 <- run_query("bolt://localhost:7687", user_neo4j, password_neo4j, query_aux_1)
+        #result_query_aux_2 <- run_query("bolt://localhost:7687", user_neo4j, password_neo4j, query_aux_2)
+        #result_query_aux_3 <- run_query("bolt://localhost:7687", user_neo4j, password_neo4j, query_aux_3)
+        #result_query_aux_4 <- run_query("bolt://localhost:7687", user_neo4j, password_neo4j, query_aux_4)
+        #result_query_aux_5 <- run_query("bolt://localhost:7687", user_neo4j, password_neo4j, query_aux_5)
         result_query_relaciones_accionistas <- run_query("bolt://localhost:7687", user_neo4j, password_neo4j, query_relaciones_accionistas)
         result_query_relaciones_filiales <- run_query("bolt://localhost:7687", user_neo4j, password_neo4j, query_relaciones_filiales)
         result_query_aux_6 <- run_query("bolt://localhost:7687", user_neo4j, password_neo4j, query_aux_6)
         result_query_aux_7 <- run_query("bolt://localhost:7687", user_neo4j, password_neo4j, query_aux_7)
+        result_query_aux_8 <- run_query("bolt://localhost:7687", user_neo4j, password_neo4j, query_aux_8)
+        
         
         self$insertNeo4jFinancialsEmpresas()
         
@@ -1719,7 +1735,7 @@ ListaEntidades <- R6Class("ListaEntidades",
       }
       else{
         msg <- glue::glue("La entidad ({nombre_entidad}) no se encuentra dentro de la lista ({private$.name})")
-        log_error_multi(msg, namespaces = c("global", "objetos"))
+        log_warn_multi(msg, namespaces = c("global", "objetos"))
         return(NULL)
       }
     },

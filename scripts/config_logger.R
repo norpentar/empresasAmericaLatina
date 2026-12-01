@@ -33,11 +33,11 @@ log_appender(appender_tee("logs/auxiliares.log"), namespace = "auxiliares")
 
 # Namespace para el módulo de configuración de los objetos
 log_threshold(DEBUG, namespace = "objetos")
-log_appender(appender_tee("logs/objetos.log"), namespace = "objetos")
+log_appender(appender_tee(here::here("logs","objetos.log")), namespace = "objetos")
 
 # Namespace general (por si quieres logs que no pertenezcan a ningún módulo específico)
 log_threshold(INFO, namespace = "global")
-log_appender(appender_tee("logs/global.log"), namespace = "global")
+log_appender(appender_tee(here::here("logs","global.log")), namespace = "global")
 
 ### Funciones auxiliares para crear logs en varios namespaces a la vez.
 log_trace_multi <- function(msg, namespaces = c("global")) {
